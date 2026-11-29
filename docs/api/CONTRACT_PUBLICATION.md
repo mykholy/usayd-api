@@ -32,3 +32,15 @@ python3 scripts/publish_api_contract.py --baseline /tmp/usayd-contract-base.json
 ```
 
 Use the exact merge-base/release SHA appropriate to the change, not an unverified stale branch. Actual CI uses the GitHub event base SHA and fails closed if missing. No changes to Flutter, web, deployed contracts or original delivery source files by this task.
+
+## Offline consumer intake (USYD-T0704 / USYD-743)
+
+Before SDK generation, extract a trusted producer artifact to a new dedicated directory using a safe archive extractor. Obtain the approved producer commit, version and SHA256 independently of the downloaded bundle. Do not use values from that same bundle as the trusted pins.
+
+```sh
+python3 scripts/verify_consumer_contract.py /path/to/extracted-contract \\
+  --commit "$APPROVED_PRODUCER_SHA" --version "$APPROVED_CONTRACT_VERSION" \\
+  --sha256 "$APPROVED_CONTRACT_SHA256"
+```
+
+The offline check validates exact files and bytes, manifest identity, checksum, local references and implemented operation catalog. It rejects unexpected files, symlinks, duplicate operation IDs and production test-harness paths. It does not prove publisher identity, approval, authorization, real response behavior, or SDK compatibility. A CI candidate remains a candidate even if its bytes verify. No mock server, synthetic success response, SDK generation or consumer repository changes are part of this initial intake step. USYD-112 and USYD-743 track subsequent integration. Tests run through the existing contract-publication CI suite.
