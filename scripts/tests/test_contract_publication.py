@@ -8,6 +8,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from publish_api_contract import compatible, publish
+from verify_consumer_contract import verify_bundle
 
 
 class ContractCompatibilityTest(unittest.TestCase):
@@ -98,6 +99,88 @@ class ContractCompatibilityTest(unittest.TestCase):
             self.assertEqual((output / "SHA256SUMS").read_text(), manifest["sha256"] + "  implemented.openapi.json\n")
             with self.assertRaises(ValueError):
                 publish(raw, "main", output)
+
+
+
+class ConsumerArtifactTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.directory = Path(self.tmp.name)
+        self.raw = (Path(__file__).resolve().parents[2] / "docs/api/implemented.openapi.json").read_bytes()
+        self.document = json.loads(self.raw)
+        self.commit = "a" * 40
+        self.version = self.document["info"]["version"]
+        self.digest = hashlib.sha256(self.raw).hexdigest()
+        publish(self.raw, self.commit, self.directory)
+
+    def verify(self, **pins):
+        expected = {"expected_commit": self.commit, "expected_version": self.version,
+                    "expected_sha256": self.digest}
+        return verify_bundle(self.directory, **(expected | pins))
+
+    def test_actual_implemented_contract_roundtrip(self):
+        operations = self.verify()
+        expected = {op["operationId"]: (method.upper(), path)
+                    for path, item in self.document["paths"].items()
+                    for method, op in item.items() if method in {"get", "post", "put", "patch", "delete", "head", "options", "trace"}}
+        self.assertEqual(operations, expected)
+        self.assertEqual(operations["health"], ("GET", "/api/v1/health"))
+
+    def test_wrong_external_pin_rejected(self):
+        for pins in ({"expected_commit": "b"*40}, {"expected_version": "0.9.0"},
+                     {"expected_sha256": "0"*64}):
+            with self.subTest(pins=pins), self.assertRaises(ValueError):
+                self.verify(**pins)
+
+    def test_self_consistent_tampered_bundle_rejected(self):
+        changed = self.raw + b" "
+        publish(changed, self.commit, self.directory)
+        with self.assertRaisesRegex(ValueError, "trusted pin"):
+            self.verify()
+
+    def test_manifest_and_checksum_tampering_rejected(self):
+        manifest_path = self.directory / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["file"] = "../outside.json"
+        manifest_path.write_text(json.dumps(manifest))
+        with self.assertRaisesRegex(ValueError, "Manifest mismatch"):
+            self.verify()
+        publish(self.raw, self.commit, self.directory)
+        (self.directory / "SHA256SUMS").write_text(self.digest + "  other.json\n")
+        with self.assertRaisesRegex(ValueError, "Checksum manifest"):
+            self.verify()
+
+    def test_extra_file_or_symlink_rejected(self):
+        extra = self.directory / "unexpected"
+        extra.write_text("unexpected")
+        with self.assertRaisesRegex(ValueError, "Unexpected artifact"):
+            self.verify()
+        extra.unlink()
+        path = self.directory / "SHA256SUMS"
+        with tempfile.TemporaryDirectory() as outside:
+            target = Path(outside) / "sums"
+            target.write_bytes(path.read_bytes())
+            path.unlink()
+            path.symlink_to(target)
+            with self.assertRaisesRegex(ValueError, "Unexpected artifact"):
+                self.verify()
+
+    def test_duplicate_operation_id_rejected(self):
+        document = copy.deepcopy(self.document)
+        document["paths"]["/api/v1/duplicate"] = copy.deepcopy(document["paths"]["/api/v1/health"])
+        raw = json.dumps(document).encode()
+        publish(raw, self.commit, self.directory)
+        with self.assertRaisesRegex(ValueError, "duplicate operation"):
+            self.verify(expected_sha256=hashlib.sha256(raw).hexdigest())
+
+    def test_test_harness_route_rejected(self):
+        document = copy.deepcopy(self.document)
+        document["paths"]["/api/v1/test/fixture"] = document["paths"].pop("/api/v1/health")
+        raw = json.dumps(document).encode()
+        publish(raw, self.commit, self.directory)
+        with self.assertRaisesRegex(ValueError, "Unsupported consumer route"):
+            self.verify(expected_sha256=hashlib.sha256(raw).hexdigest())
 
 
 if __name__ == "__main__":
