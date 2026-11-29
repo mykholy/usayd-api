@@ -38,8 +38,8 @@ Use the exact merge-base/release SHA appropriate to the change, not an unverifie
 Before SDK generation, extract a trusted producer artifact to a new dedicated directory using a safe archive extractor. Obtain the approved producer commit, version and SHA256 independently of the downloaded bundle. Do not use values from that same bundle as the trusted pins.
 
 ```sh
-python3 scripts/verify_consumer_contract.py /path/to/extracted-contract \\
-  --commit "$APPROVED_PRODUCER_SHA" --version "$APPROVED_CONTRACT_VERSION" \\
+python3 scripts/verify_consumer_contract.py /path/to/extracted-contract \
+  --commit "$APPROVED_PRODUCER_SHA" --version "$APPROVED_CONTRACT_VERSION" \
   --sha256 "$APPROVED_CONTRACT_SHA256"
 ```
 
