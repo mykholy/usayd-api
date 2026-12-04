@@ -7,6 +7,8 @@ use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\QueueMetricsController;
 use App\Http\Controllers\Api\V1\StorageController;
 use App\Models\AuditEvent;
+use App\Modules\Identity\Http\Controllers\V1\RegionalPreferencesController;
+use App\Modules\Identity\Http\Controllers\V1\TimezoneController;
 use App\Platform\Observability\Http\Middleware\AuthorizeQueueMetrics;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -27,6 +29,8 @@ Route::prefix('v1')->group(function () {
     // Public cryptographically verified signed download
     Route::get('/storage/download', [StorageController::class, 'download'])->name('api.v1.storage.download');
 
+    Route::get('/public/timezones', TimezoneController::class)->name('api.v1.public.timezones');
+
     // Authentication and Token Lifecycle
     Route::prefix('auth')->group(function () {
         Route::post('/register', [AuthController::class, 'register'])->name('api.v1.auth.register');
@@ -42,6 +46,7 @@ Route::prefix('v1')->group(function () {
     // Profile contract compliant with OpenAPI /api/v1/me
     Route::middleware(['auth:sanctum', 'ability:access-api', 'account.active'])->group(function () {
         Route::get('/me', [AuthController::class, 'me'])->name('api.v1.me');
+        Route::get('/me/preferences', RegionalPreferencesController::class)->name('api.v1.me.preferences');
 
         // Storage Privacy & Signed Links
         Route::post('/storage/signed-url', [StorageController::class, 'generateSignedUrl'])
