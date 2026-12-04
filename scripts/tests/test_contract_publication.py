@@ -183,5 +183,45 @@ class ConsumerArtifactTest(unittest.TestCase):
             self.verify(expected_sha256=hashlib.sha256(raw).hexdigest())
 
 
+
+class MobileHandoffTest(unittest.TestCase):
+    def test_loopback_origin_and_reject_nonlocal_or_ambiguous(self):
+        from verify_mobile_auth_http import local_origin
+        self.assertEqual(local_origin("http://127.0.0.1:8000/"), "http://127.0.0.1:8000")
+        for origin in ("https://example.com:443", "http://localhost:8000",
+                       "http://127.0.0.1:8000/api", "http://127.0.0.1:8000/?x=1",
+                       "http://user@127.0.0.1:8000", "http://127.0.0.1"):
+            with self.subTest(origin=origin), self.assertRaises(ValueError):
+                local_origin(origin)
+
+    def test_collection_only_implemented_mobile_routes(self):
+        root = Path(__file__).resolve().parents[2]
+        spec = json.loads((root / "docs/api/implemented.openapi.json").read_text())
+        collection = json.loads((root / "docs/api/mobile-auth.postman_collection.json").read_text())
+        expected = {("GET", "/api/v1/health"), ("POST", "/api/v1/auth/register"),
+                    ("POST", "/api/v1/auth/login"), ("POST", "/api/v1/auth/refresh"),
+                    ("POST", "/api/v1/auth/logout"), ("GET", "/api/v1/auth/me"),
+                    ("GET", "/api/v1/me")}
+        actual = set()
+        for item in collection["item"]:
+            req = item["request"]
+            url = req["url"]
+            self.assertTrue(url.startswith("{{base_url}}/"))
+            path = url.removeprefix("{{base_url}}")
+            method = req["method"]
+            self.assertIn(method.lower(), spec["paths"][path])
+            actual.add((method, path))
+            if "body" in req:
+                body = json.loads(req["body"]["raw"])
+                schema = spec["paths"][path][method.lower()]["requestBody"]["content"]["application/json"]["schema"]
+                self.assertTrue(set(schema.get("required", [])) <= body.keys() <= schema["properties"].keys())
+        self.assertEqual(actual, expected)
+        self.assertEqual(len(collection["item"]), len(expected))
+        variables = {v["key"]: v["value"] for v in collection["variable"]}
+        self.assertEqual(variables["base_url"], "http://127.0.0.1:8000")
+        for key in ("email", "password", "access_token", "refresh_token"):
+            self.assertEqual(variables[key], "")
+
+
 if __name__ == "__main__":
     unittest.main()
