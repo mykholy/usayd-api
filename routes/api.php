@@ -47,6 +47,8 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'ability:access-api', 'account.active'])->group(function () {
         Route::get('/me', [AuthController::class, 'me'])->name('api.v1.me');
         Route::get('/me/preferences', RegionalPreferencesController::class)->name('api.v1.me.preferences');
+        Route::patch('/me/preferences', [RegionalPreferencesController::class, 'update'])
+            ->middleware('idempotent')->name('api.v1.me.preferences.update');
 
         // Storage Privacy & Signed Links
         Route::post('/storage/signed-url', [StorageController::class, 'generateSignedUrl'])
