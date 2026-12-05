@@ -35,10 +35,12 @@ class Client:
         self.origin = local_origin(origin)
         self.opener = build_opener(ProxyHandler({}), NoRedirect())
 
-    def call(self, method, path, expected, body=None, token=None, language="en"):
+    def call(self, method, path, expected, body=None, token=None, language="en", idempotency_key=None):
         headers = {"Accept": "application/json", "Accept-Language": language}
         if token:
             headers["Authorization"] = "Bearer " + token
+        if idempotency_key:
+            headers["Idempotency-Key"] = idempotency_key
         data = None
         if body is not None:
             headers["Content-Type"] = "application/json"
@@ -98,6 +100,13 @@ def run(origin):
         {"refresh_token": refresh, "device_name": device}))
     require(new_access != access and new_refresh != refresh, "refresh tokens were not rotated")
     check_profile(client.call("GET", "/api/v1/me", 200, token=new_access, language="ar"), email)
+    before = client.call("GET", "/api/v1/me/preferences", 200, token=new_access)["data"]
+    changed = client.call("PATCH", "/api/v1/me/preferences", 200,
+                          {"locale": "en", "timezone_id": "Asia/Riyadh"}, token=new_access,
+                          idempotency_key="mobile-preferences-" + uuid.uuid4().hex)["data"]
+    after = client.call("GET", "/api/v1/me/preferences", 200, token=new_access)["data"]
+    require(changed == after and after["locale"] == "en" and after["timezone_id"] == "Asia/Riyadh"
+            and before["country_selected"] == after["country_selected"], "regional preferences not persisted independently")
     client.call("POST", "/api/v1/auth/logout", 200, {"all_devices": True}, token=new_access)
     client.call("GET", "/api/v1/me", 401, token=new_access)
 

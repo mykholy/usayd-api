@@ -21,7 +21,10 @@ final class RegionalWriteApiTest extends TestCase
             ->assertOk()->assertExactJson(['data' => ['locale' => 'en', 'country_selected' => 'EG', 'timezone_id' => 'Africa/Cairo']]);
         $this->patchJson('/api/v1/me/preferences', ['timezone_id' => 'Asia/Riyadh'], ['Idempotency-Key' => 'timezone-next-01'])
             ->assertOk()->assertJsonPath('data.locale', 'en')->assertJsonPath('data.timezone_id', 'Asia/Riyadh');
-        $this->getJson('/api/v1/me/preferences')->assertOk()->assertJsonPath('data.timezone_id', 'Asia/Riyadh');
+        $this->assertDatabaseHas('users', ['id' => $user->id, 'locale' => 'en', 'timezone' => 'Asia/Riyadh']);
+        // Feature tests reuse the application; a new HTTP request resolves a fresh guard.
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)->getJson('/api/v1/me/preferences')->assertOk()->assertJsonPath('data.timezone_id', 'Asia/Riyadh');
         $this->assertDatabaseHas('users', ['id' => $other->id, 'locale' => 'ar', 'country' => 'SA', 'timezone' => 'Asia/Riyadh']);
         $this->assertDatabaseHas('users', ['id' => $user->id, 'locale' => 'en', 'country' => 'EG', 'timezone' => 'Asia/Riyadh']);
     }
