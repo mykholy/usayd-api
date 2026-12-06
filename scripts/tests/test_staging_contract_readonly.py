@@ -1,9 +1,11 @@
 import sys
+from contextlib import redirect_stdout
+from io import StringIO
 import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from verify_staging_contract_readonly import origin, run, validate_cairo, validate_problem
+from verify_staging_contract_readonly import checkpoint, origin, run, validate_cairo, validate_problem
 
 
 class ContractReadOnlyTest(unittest.TestCase):
@@ -40,7 +42,32 @@ class ContractReadOnlyTest(unittest.TestCase):
                         "code": "UNAUTHORIZED" if status == 401 else "VALIDATION_FAILED"}
 
         client = Fake()
-        run(client)
+        output = StringIO()
+        with redirect_stdout(output):
+            run(client)
+        self.assertEqual(len(output.getvalue().splitlines()), 10)
+        self.assertTrue(all(line.startswith('PASS GET ') for line in output.getvalue().splitlines()))
         self.assertEqual(len(client.calls), 10)
         self.assertEqual({call[1] for call in client.calls}, {"ar", "en"})
         self.assertEqual({call[2] for call in client.calls}, {200, 401, 422})
+
+    def test_invalid_payload_never_emits_pass(self):
+        class Bad:
+            def get(self, path, language, status):
+                return {"data": []}
+
+        output = StringIO()
+        with redirect_stdout(output), self.assertRaises(ValueError):
+            checkpoint(Bad(), "/api/v1/public/timezones?country=EG", "en", 200, validate_cairo)
+        self.assertEqual(output.getvalue(), "")
+
+    def test_invalid_problem_never_emits_pass(self):
+        class Bad:
+            def get(self, path, language, status):
+                return {"status": 401, "code": "FORBIDDEN"}
+
+        output = StringIO()
+        with redirect_stdout(output), self.assertRaises(ValueError):
+            checkpoint(Bad(), "/api/v1/me", "ar", 401,
+                       lambda body: validate_problem(body, 401, "UNAUTHORIZED"))
+        self.assertEqual(output.getvalue(), "")

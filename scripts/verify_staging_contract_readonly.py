@@ -66,17 +66,25 @@ class Client:
         body = json.loads(raw)
         if path == "/api/v1/health":
             verify(expected, media, raw)
-        print(f"PASS GET {path} {language} {expected}")
         return body
+
+
+def checkpoint(client, path, language, status, validator=None):
+    body = client.get(path, language, status)
+    if validator is not None:
+        validator(body)
+    print(f"PASS GET {path} {language} {status}")
 
 
 def run(client):
     for language in ("ar", "en"):
-        client.get("/api/v1/health", language, 200)
-        validate_cairo(client.get("/api/v1/public/timezones?country=EG", language, 200))
-        validate_problem(client.get("/api/v1/public/timezones?country=egypt", language, 422), 422, "VALIDATION_FAILED")
+        checkpoint(client, "/api/v1/health", language, 200)
+        checkpoint(client, "/api/v1/public/timezones?country=EG", language, 200, validate_cairo)
+        checkpoint(client, "/api/v1/public/timezones?country=egypt", language, 422,
+                   lambda body: validate_problem(body, 422, "VALIDATION_FAILED"))
         for path in ("/api/v1/me", "/api/v1/me/preferences"):
-            validate_problem(client.get(path, language, 401), 401, "UNAUTHORIZED")
+            checkpoint(client, path, language, 401,
+                       lambda body: validate_problem(body, 401, "UNAUTHORIZED"))
 
 
 def main():
