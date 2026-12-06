@@ -20,6 +20,8 @@ class RealS3IntegrationTest extends TestCase
         $bucket = 'usayd-ci-private-'.Str::uuid();
         $endpoint = 'http://127.0.0.1:9000';
         $key = 'recitations/1/ci-fixture.txt';
+        $prefix = 'staging/';
+        $physicalKey = $prefix.$key;
         $content = "Synthetic S3 integration fixture.\n";
 
         config(['filesystems.disks.s3_private' => [
@@ -28,6 +30,7 @@ class RealS3IntegrationTest extends TestCase
             'secret' => 'usayd-ci-test-secret',
             'region' => 'us-east-1',
             'bucket' => $bucket,
+            'root' => $prefix,
             'endpoint' => $endpoint,
             'use_path_style_endpoint' => true,
             'visibility' => 'private',
@@ -46,11 +49,18 @@ class RealS3IntegrationTest extends TestCase
             $this->assertSame($content, $disk->get($key));
             $this->assertFalse($disk->exists('recitations/1/missing.txt'));
 
-            $response = Http::timeout(5)->get($endpoint.'/'.$bucket.'/'.$key);
+            $this->assertSame($content, (string) $client->getObject(['Bucket' => $bucket, 'Key' => $physicalKey])['Body']);
+            $this->assertFalse($client->doesObjectExistV2($bucket, $key));
+            $client->putObject(['Bucket' => $bucket, 'Key' => 'production/'.$key, 'Body' => 'Other environment fixture']);
+            $this->assertFalse($disk->exists('production/'.$key));
+            $this->assertSame($content, $disk->get($key));
+
+            $response = Http::timeout(5)->get($endpoint.'/'.$bucket.'/'.$physicalKey);
             $this->assertSame(403, $response->status());
             $this->assertStringNotContainsString($content, $response->body());
         } finally {
-            $client->deleteObject(['Bucket' => $bucket, 'Key' => $key]);
+            $client->deleteObject(['Bucket' => $bucket, 'Key' => $physicalKey]);
+            $client->deleteObject(['Bucket' => $bucket, 'Key' => 'production/'.$key]);
             $client->deleteBucket(['Bucket' => $bucket]);
             Storage::forgetDisk('s3_private');
         }
