@@ -85,7 +85,7 @@ def is_http_only(cookie):
 
 
 def checkpoint(label):
-    print(f"PASS {label}")
+    print(f"PASS {label}", flush=True)
 
 
 def run(origin):
@@ -150,7 +150,11 @@ def main():
         parser.error("refusing session smoke without --disposable-database")
     try:
         run(args.origin)
-    except (SmokeFailure, ValueError, URLError, OSError, TypeError, KeyError):
+    except SmokeFailure as error:
+        # All SmokeFailure messages here are fixed labels or method/path/status, never response data.
+        print(f"Web session HTTP smoke FAILED: {error}", file=sys.stderr)
+        return 1
+    except (ValueError, URLError, OSError, TypeError, KeyError):
         # Never output credentials, cookie values or response bodies.
         print("Web session HTTP smoke FAILED; inspect the last completed checkpoint and isolated server logs.", file=sys.stderr)
         return 1
