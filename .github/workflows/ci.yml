@@ -124,7 +124,12 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p test_release_health.py
           sed -i 's/^APP_DEBUG=.*/APP_DEBUG=false/' .env
           grep -qx 'APP_DEBUG=false' .env
-          APP_ENV=production APP_DEBUG=false php artisan serve --host=127.0.0.1 --port=8000 > /tmp/usayd-readiness.log 2>&1 &
+          # Generate a fresh encryption key exclusively for the isolated HTTP process.
+          session_key="$(php -r 'echo "base64:".base64_encode(random_bytes(32));')"
+          echo "::add-mask::$session_key"
+          APP_KEY="$session_key" APP_ENV=production APP_DEBUG=false SESSION_COOKIE=usayd_ci_session SESSION_SECURE_COOKIE=false \
+            SANCTUM_STATEFUL_DOMAINS=127.0.0.1:3000 CORS_ALLOWED_ORIGINS=http://127.0.0.1:3000 \
+            php artisan serve --host=127.0.0.1 --port=8000 > /tmp/usayd-readiness.log 2>&1 &
           server=$!
           trap 'kill "$server" 2>/dev/null || true' EXIT
           curl --fail --silent --show-error --retry 10 --retry-delay 1 --retry-connrefused --max-time 5 http://127.0.0.1:8000/up
@@ -132,6 +137,20 @@ jobs:
           python3 -m unittest discover -s scripts/tests -p test_staging_contract_readonly.py
           python3 scripts/verify_staging_contract_readonly.py http://127.0.0.1:8000
           python3 scripts/verify_mobile_auth_http.py http://127.0.0.1:8000 --disposable-database
+          python3 -m unittest discover -s scripts/tests -p test_web_session_http.py
+          if ! python3 scripts/verify_web_session_http.py http://127.0.0.1:8000 --disposable-database; then
+            python3 - <<'PY'
+          import re
+          from pathlib import Path
+          log = Path("storage/logs/laravel.log")
+          if log.is_file():
+              # Only exception class and PHP source basename/line; never raw log lines.
+              records = re.findall(r'\[object\] \(([A-Za-z0-9_\\\\]+)\(code: [^)]*\): [^\n]*? at ([^\s]+\.php):(\d+)\)', log.read_text(errors="replace"))
+              for kind, path, line in records[-5:]:
+                  print("Isolated failure fingerprint:", kind, Path(path).name, line)
+          PY
+            exit 1
+          fi
 
       - name: OpenAPI Contract Validation
         run: bash scripts/check-openapi.sh
