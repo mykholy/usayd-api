@@ -38,3 +38,7 @@ Sources: [AWS region list](https://docs.aws.amazon.com/global-infrastructure/lat
 - `python3 scripts/verify_release_health.py http://127.0.0.1:8000` against production-mode API with disposable MySQL/Redis.
 - Existing CI: Composer, Pint, architecture, migration, MySQL/Redis/S3/ClamAV, PHP and OpenAPI checks.
 - Before actual deployment: backup/restore rehearsal, migration timing and concurrent traffic proof, authenticated smoke, release switch/backout proof, health/metrics evidence and operator/checker approval. These are outstanding; CI does not prove live staging or zero-downtime behavior.
+
+## Credential-free deployed contract smoke (USYD-77)
+
+After deploying the reviewed SHA, run `python3 scripts/verify_staging_contract_readonly.py https://<approved-api-origin>`. Ten GET checks cover strict readiness, the public Cairo timezone, invalid country (422 RFC7807), and anonymous denial of profile/preferences (401 RFC7807), in Arabic and English. No credentials, mutations, cookies, redirects or response-body logging. The same probe runs against the isolated real API in CI. Operator records deployed SHA, time, exit code and PASS checkpoints. A pass does not prove authenticated sessions, staging IAM/restore, mobile compatibility, zero downtime, or production approval. Failure blocks acceptance; do not bypass it.
