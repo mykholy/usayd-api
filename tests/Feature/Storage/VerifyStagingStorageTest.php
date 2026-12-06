@@ -79,6 +79,7 @@ final class VerifyStagingStorageTest extends TestCase
             ->expectsOutput('FAIL: unexpected permission to list outside staging.')
             ->assertFailed();
     }
+
     public function test_explicit_object_roundtrip_uses_only_random_staging_fixture_and_cleans_up(): void
     {
         $this->configureStaging();
@@ -94,15 +95,20 @@ final class VerifyStagingStorageTest extends TestCase
             ]));
         }
 
-        $client->shouldReceive('putObject')->once()->with(Mockery::on(function (array $args): bool {
-            return str_starts_with($args['Key'], 'staging/_verification/') && $args['IfNoneMatch'] === '*' && $args['Body'] === 'usayd-staging-verification-v1';
+        $key = null;
+        $client->shouldReceive('putObject')->once()->with(Mockery::on(function (array $args) use (&$key): bool {
+            $key = $args['Key'];
+
+            return str_starts_with($key, 'staging/_verification/') && $args['IfNoneMatch'] === '*' && $args['Body'] === 'usayd-staging-verification-v1';
         }))->andReturn(new Result(['VersionId' => 'fixture-version']));
-        $client->shouldReceive('getObject')->once()->with(Mockery::on(fn (array $args): bool => str_starts_with($args['Key'], 'staging/_verification/') && $args['VersionId'] === 'fixture-version'))->andReturn(new Result([
+        $client->shouldReceive('getObject')->once()->with(Mockery::on(function (array $args) use (&$key): bool {
+            return $key !== null && $args['Key'] === $key && $args['VersionId'] === 'fixture-version';
+        }))->andReturn(new Result([
             'Body' => 'usayd-staging-verification-v1',
             'ServerSideEncryption' => 'AES256',
         ]));
-        $client->shouldReceive('deleteObject')->once()->with(Mockery::on(function (array $args): bool {
-            return str_starts_with($args['Key'], 'staging/_verification/') && $args['VersionId'] === 'fixture-version';
+        $client->shouldReceive('deleteObject')->once()->with(Mockery::on(function (array $args) use (&$key): bool {
+            return $key !== null && $args['Key'] === $key && $args['VersionId'] === 'fixture-version';
         }))->andReturn(new Result);
 
         $this->artisan('usayd:verify-staging-storage', ['--object-roundtrip' => true])
