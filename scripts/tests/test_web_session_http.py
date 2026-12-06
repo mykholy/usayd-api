@@ -1,9 +1,10 @@
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import Mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from verify_web_session_http import SessionClient, SmokeFailure, verify_session_response
+from verify_web_session_http import SessionClient, SmokeFailure, is_http_only, verify_session_response
 
 
 class WebSessionSmokeTest(unittest.TestCase):
@@ -26,3 +27,12 @@ class WebSessionSmokeTest(unittest.TestCase):
                     {"data": {**valid["data"], "user": {"id": "1", "email": "other@example.invalid"}}}):
             with self.assertRaises(SmokeFailure):
                 verify_session_response(bad, "fixture@example.invalid")
+
+    def test_http_only_cookie_attribute_accepts_common_wire_casing(self):
+        for casing in ("HttpOnly", "httponly", "HTTPOnly"):
+            cookie = Mock()
+            cookie.has_nonstandard_attr.side_effect = lambda name: name == casing
+            self.assertTrue(is_http_only(cookie))
+        cookie = Mock()
+        cookie.has_nonstandard_attr.return_value = False
+        self.assertFalse(is_http_only(cookie))

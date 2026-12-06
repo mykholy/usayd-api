@@ -80,6 +80,10 @@ def verify_session_response(payload, email):
     return user["id"]
 
 
+def is_http_only(cookie):
+    return any(cookie.has_nonstandard_attr(name) for name in ("HttpOnly", "httponly", "HTTPOnly"))
+
+
 def checkpoint(label):
     print(f"PASS {label}")
 
@@ -96,9 +100,9 @@ def run(origin):
     c.call("GET", "/api/v1/me", 401)
     checkpoint("anonymous session denied")
     c.call("GET", "/sanctum/csrf-cookie", 204)
-    token = c.csrf()
+    c.csrf()
     session = [cookie for cookie in c.cookies if cookie.name == SESSION_COOKIE]
-    require(len(session) == 1 and session[0].has_nonstandard_attr("HttpOnly"),
+    require(len(session) == 1 and is_http_only(session[0]),
             "expected HttpOnly CI session cookie")
     checkpoint("CSRF bootstrap and HttpOnly session cookie")
     c.call("POST", "/api/v1/auth/login", 419, credentials)
