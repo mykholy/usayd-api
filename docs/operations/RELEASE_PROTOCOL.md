@@ -1,6 +1,6 @@
 # Staging release and reversible migration protocol
 
-USYD-T0034 / [USYD-77](https://mykholy.atlassian.net/browse/USYD-77), S02. Prepared for future deployment; no environment provisioned, no live credentials, no actual staging deployment. Owner explicitly deferred server provisioning.
+USYD-T0034 / [USYD-77](https://mykholy.atlassian.net/browse/USYD-77), S02. Staging is live, and its normal release path is automatic after merge to `main`, as confirmed by the owner on 2026-12-07. Production rollout and operational acceptance are separate; this runbook does not grant production authorization.
 
 ## Environment matrix
 
@@ -10,7 +10,7 @@ USYD-T0034 / [USYD-77](https://mykholy.atlassian.net/browse/USYD-77), S02. Prepa
 | APP_DEBUG | optional, synthetic data only | false for readiness | false | false |
 | Database | dedicated MySQL 8.4 | disposable MySQL 8.4 | isolated MySQL 8.4 | isolated MySQL 8.4 |
 | Redis | dedicated | disposable Redis 7.4 | isolated Redis | isolated Redis |
-| Private objects | local private | loopback S3-compatible | separate private bucket | separate private bucket |
+| Private objects | local private | loopback S3-compatible | approved private `staging/` prefix | separate approved `production/` prefix and distinct credentials |
 | Credentials | untracked local config | disposable fixtures | workload identity / secret manager | separate workload identity / secret manager |
 | User data | synthetic | synthetic | synthetic or approved anonymized | approved purposes only |
 | Recording / AI | off unless isolated fixture | off unless isolated fixture | off | off pending approval |
@@ -23,7 +23,16 @@ AWS Frankfurt (eu-central-1) is a provisional candidate, not a provisioned regio
 
 Sources: [AWS region list](https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html), [AWS Health](https://health.aws.amazon.com/health/status), [AWS data privacy](https://aws.amazon.com/compliance/data-privacy-faq/), [AWS Pricing Calculator](https://calculator.aws/).
 
-## Release checklist (future staging and production)
+## Verify the automatic staging release
+
+1. Record the merged `main` SHA and merge timestamp. Let the configured deploy run; do not start a duplicate manual deploy just because GitHub reports the merge.
+2. Correlate the SHA with the deployment result or the active release's commit from an authorized read-only source. A green CI run or an HTTP 200 on its own can be from the previous release and is not evidence of the deployed SHA. If no deployment identity is visible, record “deployed SHA unverified”.
+3. Run the read-only contract smoke against `https://usayd-api-staging.mavvix.com` after the deploy. Save the expected SHA, observed SHA or unknown state, CI/deployment links if available, UTC timestamp, exit status, and AR/EN checkpoint counts in USYD-77. Preserve the prior known-good SHA.
+4. If staging is unhealthy or the expected SHA is not serving after the normal deployment window, report the failing checkpoint and inspect deployment evidence before any action. Do not force migrations, restore data, change permissions or initiate a second deployment from a health response alone.
+
+Latest verified public staging evidence (2026-12-07): 10/10 credential-free AR/EN contract checkpoints passed, recorded in [USYD-77](https://mykholy.atlassian.net/browse/USYD-77?focusedCommentId=10336). This does not verify the deployed Git SHA, authenticated browser sessions, object-level storage permissions, or restore/rollback.
+
+## Release checklist (staging and production)
 
 1. Record exact commit/artifact digest, migration plan, operator/checker, expected health, backout triggers, previous release and approved change window. Require green CI for that SHA; preserve lockfiles and API compatibility. Use immutable release artifact and environment-specific configuration.
 2. Verify backups (encrypted DB snapshot or backup/PITR, approved private object backup, config inventory); record recovery point, retention, access policy, and restore proof on isolated environment. Set RPO/RTO with owner; do not invent values. No release if restore proof or backup is missing.
