@@ -1,6 +1,6 @@
 # Staging release and reversible migration protocol
 
-USYD-T0034 / [USYD-77](https://mykholy.atlassian.net/browse/USYD-77), S02. Prepared for future deployment; no environment provisioned, no live credentials, no actual staging deployment. Owner explicitly deferred server provisioning.
+USYD-T0034 / [USYD-77](https://mykholy.atlassian.net/browse/USYD-77), S02. Staging is live, and its normal release path is automatic after merge to `main`, as confirmed by the owner on 2026-12-07. Production rollout and operational acceptance are separate; this runbook does not grant production authorization.
 
 ## Environment matrix
 
@@ -10,7 +10,7 @@ USYD-T0034 / [USYD-77](https://mykholy.atlassian.net/browse/USYD-77), S02. Prepa
 | APP_DEBUG | optional, synthetic data only | false for readiness | false | false |
 | Database | dedicated MySQL 8.4 | disposable MySQL 8.4 | isolated MySQL 8.4 | isolated MySQL 8.4 |
 | Redis | dedicated | disposable Redis 7.4 | isolated Redis | isolated Redis |
-| Private objects | local private | loopback S3-compatible | separate private bucket | separate private bucket |
+| Private objects | local private | loopback S3-compatible | approved private `staging/` prefix | separate approved `production/` prefix and distinct credentials |
 | Credentials | untracked local config | disposable fixtures | workload identity / secret manager | separate workload identity / secret manager |
 | User data | synthetic | synthetic | synthetic or approved anonymized | approved purposes only |
 | Recording / AI | off unless isolated fixture | off unless isolated fixture | off | off pending approval |
@@ -23,13 +23,28 @@ AWS Frankfurt (eu-central-1) is a provisional candidate, not a provisioned regio
 
 Sources: [AWS region list](https://docs.aws.amazon.com/global-infrastructure/latest/regions/aws-regions.html), [AWS Health](https://health.aws.amazon.com/health/status), [AWS data privacy](https://aws.amazon.com/compliance/data-privacy-faq/), [AWS Pricing Calculator](https://calculator.aws/).
 
-## Release checklist (future staging and production)
+## Verify the automatic staging release
+
+1. Classify the change before merge. Routine changes that do not require a migration, traffic switch, runtime/configuration change or data recovery can use the normal automatic staging path. If the change needs a controlled rollout, complete the pre-merge gates below and confirm the deployment system can honor the rollout gates at the right time. If either condition cannot be met, hold the merge to the auto-deploy branch. After an eligible merge, record its `main` SHA and timestamp and let the configured deploy run without starting a duplicate manual deploy.
+2. Correlate the SHA with the deployment result or the active release's commit from an authorized read-only source. A green CI run or an HTTP 200 on its own can be from the previous release and is not evidence of the deployed SHA. If no deployment identity is visible, record “deployed SHA unverified”.
+3. Run the read-only contract smoke against `https://usayd-api-staging.mavvix.com` after the deploy. Save the expected SHA, observed SHA or unknown state, CI/deployment links if available, UTC timestamp, exit status, and AR/EN checkpoint counts in USYD-77. Preserve the prior known-good SHA.
+4. If staging is unhealthy or the expected SHA is not serving after the normal deployment window, report the failing checkpoint and inspect deployment evidence before any action. Do not force migrations, restore data, change permissions or initiate a second deployment from a health response alone.
+
+Latest verified public staging evidence (2026-12-07): 10/10 credential-free AR/EN contract checkpoints passed, recorded in [USYD-77](https://mykholy.atlassian.net/browse/USYD-77?focusedCommentId=10336). This does not verify the deployed Git SHA, authenticated browser sessions, object-level storage permissions, or restore/rollback.
+
+## Controlled release checklist (staging and production)
+
+Use this checklist for staging changes involving migrations, stateful infrastructure or a controlled traffic switch, and for production rollout. Routine documentation-only staging syncs do not require a new restore drill. Restore and rollback evidence remains necessary to accept USYD-77.
+
+### Before merge or rollout approval
 
 1. Record exact commit/artifact digest, migration plan, operator/checker, expected health, backout triggers, previous release and approved change window. Require green CI for that SHA; preserve lockfiles and API compatibility. Use immutable release artifact and environment-specific configuration.
 2. Verify backups (encrypted DB snapshot or backup/PITR, approved private object backup, config inventory); record recovery point, retention, access policy, and restore proof on isolated environment. Set RPO/RTO with owner; do not invent values. No release if restore proof or backup is missing.
 3. Rehearse migrations on isolated representative MySQL 8.4 dataset. Inspect locks, runtime, table size and query plans; use expand/backfill/contract. Add compatible schema first, then deploy code compatible with both versions, backfill in bounded idempotent batches and validate counts/invariants. Destructive contract changes are separate later reviewed release; do not assume ALTER is lock-free. Do not claim zero downtime until measured.
+### During rollout, after the pre-merge gates
+
 4. Before switching traffic, verify configuration, private S3 and scanner signature freshness, queue/scheduler ownership and flags, and readiness. Migration is a single authorized operator step using `php artisan migrate --force --isolated=1` only after backup, rehearsal and lock support confirmed. A nonzero exit (including lock contention) stops the release; resolve contention rather than bypassing the lock. Verify `php artisan migrate:status` shows no pending migrations before switching traffic. Never run `migrate:fresh`, `db:wipe` or automatic destructive rollback against shared environments.
-5. Switch traffic gradually using approved infrastructure. Monitor error rates, latency, DB/Redis connectivity, queue backlog, failed jobs and trace IDs. Smoke before and after traffic switch: `python3 scripts/verify_release_health.py https://<approved-api-origin>`. The script fails for non-200, non-JSON, degraded, disconnected DB/Redis, or exposed diagnostics. It sends no credentials and does not follow redirects. Run authenticated journey checks with synthetic accounts separately. No raw health payload or secrets in logs.
+5. Switch traffic gradually using approved infrastructure. Monitor error rates, latency, DB/Redis connectivity, queue backlog, failed jobs and trace IDs. Run the baseline smoke before the traffic switch and the acceptance smoke after it (neither is a pre-merge prerequisite): `python3 scripts/verify_release_health.py https://<approved-api-origin>`. The script fails for non-200, non-JSON, degraded, disconnected DB/Redis, or exposed diagnostics. It sends no credentials and does not follow redirects. Run authenticated journey checks with synthetic accounts separately. No raw health payload or secrets in logs.
 6. On failure stop rollout, restore previous application artifact and compatible config, drain/restart workers against compatible schema, and re-run smoke. Prefer forward-fix when new schema is backwards compatible. A migration down is permitted only after tested data-preserving behavior, explicit approval and backup; never blindly roll back a production migration. A restore can lose later writes: use incident command, preserve evidence, reconcile transactions and obtain explicit authorization before restore. Record recovery and affected consumers.
 
 ## Verification evidence required
@@ -37,7 +52,7 @@ Sources: [AWS region list](https://docs.aws.amazon.com/global-infrastructure/lat
 - `python3 -m unittest discover -s scripts/tests -p test_release_health.py`
 - `python3 scripts/verify_release_health.py http://127.0.0.1:8000` against production-mode API with disposable MySQL/Redis.
 - Existing CI: Composer, Pint, architecture, migration, MySQL/Redis/S3/ClamAV, PHP and OpenAPI checks.
-- Before actual deployment: backup/restore rehearsal, migration timing and concurrent traffic proof, authenticated smoke, release switch/backout proof, health/metrics evidence and operator/checker approval. These are outstanding; CI does not prove live staging or zero-downtime behavior.
+- Before a controlled rollout, collect backup/restore rehearsal, migration timing and concurrent traffic proof as applicable, authenticated smoke, backout proof, health/metrics and operator/checker approval. These operational acceptance checks remain separate from a routine automatic deployment; CI alone proves neither recovery readiness nor zero downtime.
 
 ## Credential-free deployed contract smoke (USYD-77)
 
