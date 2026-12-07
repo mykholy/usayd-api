@@ -25,14 +25,16 @@ Sources: [AWS region list](https://docs.aws.amazon.com/global-infrastructure/lat
 
 ## Verify the automatic staging release
 
-1. Record the merged `main` SHA and merge timestamp. Let the configured deploy run; do not start a duplicate manual deploy just because GitHub reports the merge.
+1. Classify the change before merge. Routine changes that do not require a migration, traffic switch, runtime/configuration change or data recovery can use the normal automatic staging path. If the change needs a controlled rollout, satisfy the applicable checklist below before merging to the auto-deploy branch; if that cannot be done, hold the merge. After an eligible merge, record its `main` SHA and timestamp and let the configured deploy run without starting a duplicate manual deploy.
 2. Correlate the SHA with the deployment result or the active release's commit from an authorized read-only source. A green CI run or an HTTP 200 on its own can be from the previous release and is not evidence of the deployed SHA. If no deployment identity is visible, record “deployed SHA unverified”.
 3. Run the read-only contract smoke against `https://usayd-api-staging.mavvix.com` after the deploy. Save the expected SHA, observed SHA or unknown state, CI/deployment links if available, UTC timestamp, exit status, and AR/EN checkpoint counts in USYD-77. Preserve the prior known-good SHA.
 4. If staging is unhealthy or the expected SHA is not serving after the normal deployment window, report the failing checkpoint and inspect deployment evidence before any action. Do not force migrations, restore data, change permissions or initiate a second deployment from a health response alone.
 
 Latest verified public staging evidence (2026-12-07): 10/10 credential-free AR/EN contract checkpoints passed, recorded in [USYD-77](https://mykholy.atlassian.net/browse/USYD-77?focusedCommentId=10336). This does not verify the deployed Git SHA, authenticated browser sessions, object-level storage permissions, or restore/rollback.
 
-## Release checklist (staging and production)
+## Controlled release checklist (staging and production)
+
+Use this checklist before staging changes involving migrations, stateful infrastructure or a controlled traffic switch, and before production rollout. It does not require a new restore drill for a documentation-only staging sync. Restore and rollback evidence remains necessary to accept USYD-77.
 
 1. Record exact commit/artifact digest, migration plan, operator/checker, expected health, backout triggers, previous release and approved change window. Require green CI for that SHA; preserve lockfiles and API compatibility. Use immutable release artifact and environment-specific configuration.
 2. Verify backups (encrypted DB snapshot or backup/PITR, approved private object backup, config inventory); record recovery point, retention, access policy, and restore proof on isolated environment. Set RPO/RTO with owner; do not invent values. No release if restore proof or backup is missing.
@@ -46,7 +48,7 @@ Latest verified public staging evidence (2026-12-07): 10/10 credential-free AR/E
 - `python3 -m unittest discover -s scripts/tests -p test_release_health.py`
 - `python3 scripts/verify_release_health.py http://127.0.0.1:8000` against production-mode API with disposable MySQL/Redis.
 - Existing CI: Composer, Pint, architecture, migration, MySQL/Redis/S3/ClamAV, PHP and OpenAPI checks.
-- Before actual deployment: backup/restore rehearsal, migration timing and concurrent traffic proof, authenticated smoke, release switch/backout proof, health/metrics evidence and operator/checker approval. These are outstanding; CI does not prove live staging or zero-downtime behavior.
+- Before a controlled rollout, collect backup/restore rehearsal, migration timing and concurrent traffic proof as applicable, authenticated smoke, backout proof, health/metrics and operator/checker approval. These operational acceptance checks remain separate from a routine automatic deployment; CI alone proves neither recovery readiness nor zero downtime.
 
 ## Credential-free deployed contract smoke (USYD-77)
 

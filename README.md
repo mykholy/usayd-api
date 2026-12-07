@@ -128,4 +128,4 @@ See [Contract publication](docs/api/CONTRACT_PUBLICATION.md) for the implemented
 
 ## 10. Operational bootstrap and incident runbook
 
-See [Local operations](docs/operations/LOCAL_OPERATIONS.md) for safe local setup, platform checks, actual Artisan commands, incident triage and named-approver requirements. CI verifies the command inventory and platform requirements; staging is not provisioned.
+See [Local operations](docs/operations/LOCAL_OPERATIONS.md) for safe local setup, platform checks, actual Artisan commands, incident triage and named-approver requirements. CI verifies the command inventory and platform requirements. Staging is live and normally deploys automatically after merge; see the [staging release verification runbook](docs/operations/RELEASE_PROTOCOL.md#verify-the-automatic-staging-release) for acceptance evidence.
