@@ -1,0 +1,99 @@
+{
+  "status": "PROPOSED_NOT_APPROVED",
+  "dependency": "USYD-80",
+  "state_machine": [
+    "draft",
+    "compliance_review",
+    "payment_testing",
+    "active",
+    "paused",
+    "retired"
+  ],
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/api/v1/public/timezones",
+      "state": "implemented_v0.3.0",
+      "reason": "Existing independent IANA directory, no market eligibility."
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/markets",
+      "state": "proposed_candidate",
+      "reason": "Explicit guest projection, pagination and privacy reconciliation; independent technical signoff and actual persistence pending."
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/public/pricing",
+      "state": "proposed_candidate",
+      "reason": "Explicit guest projection, pagination and privacy reconciliation; independent technical signoff and actual persistence pending."
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/markets",
+      "state": "blocked_pending_review",
+      "reason": "Scoped RBAC/ABAC and MFA for sensitive writes, two-person publication, audit, idempotency and legal/finance review; no runtime approval."
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/markets",
+      "state": "blocked_pending_review",
+      "reason": "Scoped RBAC/ABAC and MFA for sensitive writes, two-person publication, audit, idempotency and legal/finance review; no runtime approval."
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/markets/{marketId}/decision",
+      "state": "blocked_pending_review",
+      "reason": "Scoped RBAC/ABAC and MFA for sensitive writes, two-person publication, audit, idempotency and legal/finance review; no runtime approval."
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/price-books",
+      "state": "blocked_pending_review",
+      "reason": "Scoped RBAC/ABAC and MFA for sensitive writes, two-person publication, audit, idempotency and legal/finance review; no runtime approval."
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/price-books",
+      "state": "blocked_pending_review",
+      "reason": "Scoped RBAC/ABAC and MFA for sensitive writes, two-person publication, audit, idempotency and legal/finance review; no runtime approval."
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/price-books/{priceBookId}/decision",
+      "state": "blocked_pending_review",
+      "reason": "Scoped RBAC/ABAC and MFA for sensitive writes, two-person publication, audit, idempotency and legal/finance review; no runtime approval."
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/payment-merchant-profiles",
+      "state": "blocked_pending_review",
+      "reason": "Scoped RBAC/ABAC and MFA for sensitive writes, two-person publication, audit, idempotency and legal/finance review; no runtime approval."
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/admin/payment-merchant-profiles",
+      "state": "blocked_pending_review",
+      "reason": "Scoped RBAC/ABAC and MFA for sensitive writes, two-person publication, audit, idempotency and legal/finance review; no runtime approval."
+    },
+    {
+      "method": "GET",
+      "path": "/api/v1/admin/legal-market-readiness",
+      "state": "blocked_pending_review",
+      "reason": "Scoped RBAC/ABAC and MFA for sensitive writes, two-person publication, audit, idempotency and legal/finance review; no runtime approval."
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/public/market-waitlist",
+      "state": "blocked_pending_review",
+      "reason": "Proposed adult-only consent/retention, no child contact storage."
+    }
+  ],
+  "gates": [
+    "USYD-80 durable contract release",
+    "USYD-809 legal market activation",
+    "USYD-812 price books and checkout",
+    "independent technical review"
+  ],
+  "no_runtime_activation": true
+}
