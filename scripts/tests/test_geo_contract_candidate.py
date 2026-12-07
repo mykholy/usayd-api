@@ -31,6 +31,16 @@ class GeoCandidateTest(unittest.TestCase):
         self.assertIn("fraction_digits", money["required"])
         self.assertEqual(3, money["allOf"][0]["then"]["properties"]["fraction_digits"]["const"])
         self.assertIn("OMR", money["allOf"][0]["if"]["properties"]["currency"]["enum"])
+        admitted = set(money["properties"]["currency"]["enum"])
+        covered = [code for rule in money["allOf"] for code in rule["if"]["properties"]["currency"]["enum"]]
+        self.assertEqual(admitted, set(covered))
+        self.assertEqual(len(admitted), len(covered))
+        self.assertEqual(admitted, set(market["properties"]["default_currency"]["enum"]))
+        for name in ["MarketListResponse", "PriceBookResponse"]:
+            cursor = schemas[name]["properties"]["next_cursor"]
+            self.assertEqual(1, cursor["minLength"])
+            self.assertEqual(["string", "null"], cursor["type"])
+        self.assertIn("A paused-only catalogue returns", self.draft["paths"]["/api/v1/public/markets"]["get"]["description"])
 
     def test_query_and_error_contract(self):
         for path, operations in self.draft["paths"].items():

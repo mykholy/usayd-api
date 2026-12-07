@@ -13,7 +13,7 @@
           "Public"
         ],
         "summary": "Read published market availability",
-        "description": "Proposal: guest access. Return only explicitly published storefront records in active or paused state; hide draft/review/testing/retired. Paused checkout always false. No IP, billing inference, private approval or merchant details. Stable ISO country then ID pagination; cursor bound to query and version. No active records => data [] and next_cursor null. A market row is not permission to charge.",
+        "description": "Proposal: guest access. Return only explicitly published storefront records in active or paused state; hide draft/review/testing/retired. Paused checkout always false. No IP, billing inference, private approval or merchant details. Stable ISO country then ID pagination; cursor bound to query and version. No published active or paused records => data [] and next_cursor null. A paused-only catalogue returns published paused rows with checkout_enabled false. A market row is not permission to charge.",
         "security": [],
         "x-data-classification": "public",
         "x-status": "PROPOSED",
@@ -326,7 +326,19 @@
           },
           "default_currency": {
             "type": "string",
-            "pattern": "^[A-Z]{3}$"
+            "pattern": "^[A-Z]{3}$",
+            "enum": [
+              "KWD",
+              "BHD",
+              "OMR",
+              "EGP",
+              "SAR",
+              "AED",
+              "QAR",
+              "USD",
+              "EUR",
+              "GBP"
+            ]
           },
           "available_locales": {
             "type": "array",
@@ -402,7 +414,8 @@
               "string",
               "null"
             ],
-            "maxLength": 512
+            "maxLength": 512,
+            "minLength": 1
           }
         },
         "required": [
@@ -421,7 +434,19 @@
           },
           "currency": {
             "type": "string",
-            "pattern": "^[A-Z]{3}$"
+            "pattern": "^[A-Z]{3}$",
+            "enum": [
+              "KWD",
+              "BHD",
+              "OMR",
+              "EGP",
+              "SAR",
+              "AED",
+              "QAR",
+              "USD",
+              "EUR",
+              "GBP"
+            ]
           },
           "fraction_digits": {
             "type": "integer",
@@ -552,7 +577,8 @@
               "string",
               "null"
             ],
-            "maxLength": 512
+            "maxLength": 512,
+            "minLength": 1
           }
         },
         "required": [

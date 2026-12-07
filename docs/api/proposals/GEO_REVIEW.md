@@ -15,3 +15,5 @@
 - P-22 waitlist remains proposed, adult only, privacy/retention and consent approval required.
 
 The register enumerates the source GEO market/pricing/admin/timezone routes and proposed waitlist; related IAM preferences and PAY checkout/refund operations belong to their modules. Tests verify candidate integrity, refs, boundaries and isolation from implemented contract; no HTTP/runtime tests claimed because no runtime code. Do not implement these candidate endpoints until technical signoff; publish a real versioned contract only after actual routes/tests. Rollback by reverting this proposal.
+
+Review clarification: paused-only catalogues return paused rows, terminal cursor is null (never an empty string), and the candidate admits only the ten explicitly scale-mapped currencies; expanding the set requires a reviewed contract increment.
