@@ -4,7 +4,7 @@ USYD-T0037 / [USYD-80](https://mykholy.atlassian.net/browse/USYD-80), S02. API i
 
 ## Authoritative implemented artifact
 
-Use only `docs/api/implemented.openapi.json` (currently version 0.1.0) for implemented-route SDK generation. API CI first verifies production route parity and local references, then compares the exact event base commit's implemented contract. It packages the exact JSON bytes, `manifest.json` containing stable version, source commit SHA and SHA256, and `SHA256SUMS`. CI verifies the digest before upload; the artifact name includes the tested commit SHA and is retained for 30 days. Pull-request artifacts are candidates (including merge-test commit SHA), not production releases. A successful main CI artifact is build evidence only; promote to a durable release asset after required release approval. No deployment or production data involved.
+Use only `docs/api/implemented.openapi.json` (version is declared in the artifact's info.version) for implemented-route SDK generation. API CI first verifies production route parity and local references, then compares the exact event base commit's implemented contract. It packages the exact JSON bytes, `manifest.json` containing stable version, source commit SHA and SHA256, and `SHA256SUMS`. CI verifies the digest before upload; the artifact name includes the tested commit SHA and is retained for 30 days. Pull-request artifacts are candidates (including merge-test commit SHA), not production releases. A successful main CI artifact is build evidence only; promote to a durable release asset after required release approval. No deployment or production data involved.
 
 ## Version and compatibility policy
 
@@ -44,3 +44,7 @@ python3 scripts/verify_consumer_contract.py /path/to/extracted-contract \
 ```
 
 The offline check validates exact files and bytes, manifest identity, checksum, local references and implemented operation catalog. It rejects unexpected files, symlinks, duplicate operation IDs and production test-harness paths. It does not prove publisher identity, approval, authorization, real response behavior, or SDK compatibility. A CI candidate remains a candidate even if its bytes verify. No mock server, synthetic success response, SDK generation or consumer repository changes are part of this initial intake step. USYD-112 and USYD-743 track subsequent integration. Tests run through the existing contract-publication CI suite.
+
+Publication and offline intake reject duplicate JSON object members at every depth and non-standard numeric constants (`NaN`, `Infinity`, `-Infinity`) before interpreting contract semantics. A matching hash alone cannot resolve ambiguous JSON interpretation between SDK generators. The active contract bytes and version are unchanged.
+
+The structural freeze compares JSON value types as well as values (for example, a boolean cannot become an integer), and rejects numbers that overflow the parser's finite float range. These safeguards do not replace a semantic schema review or change the active OpenAPI artifact.
