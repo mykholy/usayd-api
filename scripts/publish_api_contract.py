@@ -9,6 +9,22 @@ from pathlib import Path
 from verify_openapi_contract import HTTP_METHODS, check_references, path_item
 
 
+def strict_json(raw):
+    """Reject ambiguous JSON before hashing, compatibility checks or SDK intake."""
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate JSON member: " + key)
+            result[key] = value
+        return result
+
+    def reject_constant(value):
+        raise ValueError("Invalid JSON numeric constant: " + value)
+
+    return json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant)
+
+
 def version(document):
     value = document["info"]["version"]
     if not isinstance(value, str) or not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", value):
@@ -62,7 +78,7 @@ def compatible(previous, current, *, bytes_changed=False):
 
 
 def publish(raw, commit, output):
-    document = json.loads(raw)
+    document = strict_json(raw)
     version(document)
     check_references(document, document)
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
@@ -93,7 +109,7 @@ def main():
     args = parser.parse_args()
     try:
         old, new = args.baseline.read_bytes(), args.current.read_bytes()
-        compatible(json.loads(old), json.loads(new), bytes_changed=old != new)
+        compatible(strict_json(old), strict_json(new), bytes_changed=old != new)
         publish(new, args.commit, args.output)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.exit(1, f"Contract compatibility failed: {error}\n")
