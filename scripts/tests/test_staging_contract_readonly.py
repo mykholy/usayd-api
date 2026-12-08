@@ -1,6 +1,7 @@
 import sys
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
+from http.client import BadStatusLine, IncompleteRead
 import unittest
 from unittest.mock import patch
 from urllib.error import URLError
@@ -100,6 +101,8 @@ class ContractReadOnlyTest(unittest.TestCase):
 
     def test_transport_and_validation_messages_do_not_echo_exceptions(self):
         for exception, reason in ((URLError("private-host"), "transport failed"),
+                                  (BadStatusLine("private-status-line"), "transport failed"),
+                                  (IncompleteRead(b"private-partial-body"), "transport failed"),
                                   (ValueError("private-payload"), "response failed contract validation")):
             with self.subTest(reason=reason):
                 client = Client("https://example.invalid", 1)
@@ -107,3 +110,15 @@ class ContractReadOnlyTest(unittest.TestCase):
                     with self.assertRaisesRegex(ValueError, f"^FAIL GET /api/v1/health en: {reason}$") as failure:
                         checkpoint(client, "/api/v1/health", "en", 200)
                 self.assertIsNone(failure.exception.__cause__)
+
+    def test_cli_sanitizes_malformed_http_status_line(self):
+        client = Client("https://example.invalid", 1)
+        with patch.object(client.opener, "open", side_effect=BadStatusLine("private-status-line")) as request:
+            with patch("verify_staging_contract_readonly.Client", return_value=client):
+                with patch.object(sys, "argv", ["smoke", "https://example.invalid"]):
+                    out, err = StringIO(), StringIO()
+                    with redirect_stdout(out), redirect_stderr(err):
+                        self.assertEqual(main(), 1)
+        self.assertEqual(request.call_count, 1)
+        self.assertEqual(out.getvalue(), "")
+        self.assertEqual(err.getvalue(), "FAIL GET /api/v1/health ar: transport failed\n")

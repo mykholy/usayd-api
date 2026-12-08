@@ -4,6 +4,7 @@ import argparse
 import json
 import re
 import sys
+from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import ProxyHandler, Request, build_opener
@@ -86,7 +87,7 @@ def checkpoint(client, path, language, status, validator=None):
             validator(body)
     except UnexpectedStatus as error:
         reason = f"expected HTTP {status}, got HTTP {error.status}"
-    except (URLError, OSError):
+    except (URLError, OSError, HTTPException):
         reason = "transport failed"
     except (ValueError, TypeError, KeyError):
         reason = "response failed contract validation"
@@ -120,7 +121,7 @@ def main():
     except CheckpointFailure as error:
         print(error, file=sys.stderr)
         return 1
-    except (ValueError, URLError, OSError, TypeError, KeyError):
+    except (ValueError, URLError, OSError, HTTPException, TypeError, KeyError):
         # Never print server response bodies or raw transport details.
         print("Read-only smoke FAILED; inspect the last completed checkpoint and server logs.", file=sys.stderr)
         return 1
