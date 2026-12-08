@@ -7,8 +7,27 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from publish_api_contract import compatible, publish
+from publish_api_contract import compatible, publish, strict_json
 from verify_consumer_contract import verify_bundle
+
+
+class StrictContractJsonTest(unittest.TestCase):
+    def test_duplicate_nested_members_and_nonfinite_values_rejected(self):
+        for raw in (b'{"info":{"version":"0.1.0","version":"0.2.0"}}',
+                    b'{"value":NaN}', b'{"value":Infinity}', b'{"value":-Infinity}'):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                strict_json(raw)
+
+    def test_unique_members_and_valid_number_allowed(self):
+        self.assertEqual(strict_json(b'{"a":{"x":1},"b":{"x":2},"n":1.25}'),
+                         {"a": {"x": 1}, "b": {"x": 2}, "n": 1.25})
+
+    def test_publication_rejects_ambiguous_bytes_before_writing(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp)
+            with self.assertRaisesRegex(ValueError, "Duplicate JSON member"):
+                publish(b'{"info":{"version":"0.1.0","version":"0.2.0"}}', "a"*40, output)
+            self.assertEqual(list(output.iterdir()), [])
 
 
 class ContractCompatibilityTest(unittest.TestCase):
@@ -150,6 +169,25 @@ class ConsumerArtifactTest(unittest.TestCase):
         (self.directory / "SHA256SUMS").write_text(self.digest + "  other.json\n")
         with self.assertRaisesRegex(ValueError, "Checksum manifest"):
             self.verify()
+
+    def test_duplicate_manifest_member_rejected(self):
+        path = self.directory / "manifest.json"
+        raw = path.read_text()
+        path.write_text(raw.replace("{", '{"contract":"untrusted",', 1))
+        with self.assertRaisesRegex(ValueError, "Duplicate JSON member"):
+            self.verify()
+
+    def test_pinned_ambiguous_document_rejected_even_with_matching_hash(self):
+        raw = self.raw.replace(b"{", b'{"openapi":"3.0.0",', 1)
+        digest = hashlib.sha256(raw).hexdigest()
+        manifest_path = self.directory / "manifest.json"
+        manifest = json.loads(manifest_path.read_text())
+        manifest["sha256"] = digest
+        manifest_path.write_text(json.dumps(manifest))
+        (self.directory / "implemented.openapi.json").write_bytes(raw)
+        (self.directory / "SHA256SUMS").write_text(digest + "  implemented.openapi.json\n")
+        with self.assertRaisesRegex(ValueError, "Duplicate JSON member"):
+            self.verify(expected_sha256=digest)
 
     def test_extra_file_or_symlink_rejected(self):
         extra = self.directory / "unexpected"
