@@ -13,7 +13,7 @@
           "Public"
         ],
         "summary": "Read published market availability",
-        "description": "Proposal: guest access. Return only explicitly published storefront records in active or paused state; hide draft/review/testing/retired. Paused checkout always false. No IP, billing inference, private approval or merchant details. Stable ISO country then ID pagination; cursor bound to query and version. No published active or paused records => data [] and next_cursor null. A paused-only catalogue returns published paused rows with checkout_enabled false. A market row is not permission to charge.",
+        "description": "Proposal: guest access. Return only explicitly approved and published storefront records in active or paused state; exclude unapproved records even if published, and hide draft/review/testing/retired. Paused checkout always false. No IP, billing inference, private approval or merchant details. Stable ISO country then ID pagination; cursor bound to query and version. No approved and published active or paused records => data [] and next_cursor null. A paused-only catalogue returns approved and published paused rows with checkout_enabled false. A market row is not permission to charge.",
         "security": [],
         "x-data-classification": "public",
         "x-status": "PROPOSED",
@@ -110,7 +110,7 @@
           "Public"
         ],
         "summary": "Read approved effective country package prices",
-        "description": "Proposal: country required explicitly, independent of locale/timezone. Only published approved effective-dated prices for active market and published programs; valid unavailable market => empty result; no draft price or quote. Optional program filter. Locale query retained as explicit legacy proposal; if present must be ar/en and take precedence over Accept-Language, never changes market. Cursor binds country, program and price-book snapshot. No automatic FX conversion; integer minor units and explicit ISO scale. No checkout implication.",
+        "description": "Proposal: country required explicitly, independent of locale/timezone. Only published approved effective-dated prices for an approved and published active market and published programs; valid unavailable market => empty result; no draft price or quote. Optional program filter. Locale query retained as explicit legacy proposal; if present must be ar/en and take precedence over Accept-Language, never changes market. Cursor binds country, program and price-book snapshot. No automatic FX conversion; integer minor units and explicit ISO scale. No checkout implication.",
         "security": [],
         "x-data-classification": "public",
         "x-status": "PROPOSED",
