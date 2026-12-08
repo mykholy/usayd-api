@@ -11,6 +11,15 @@ from urllib.request import ProxyHandler, Request, build_opener
 from verify_release_health import NoRedirect, probe_url, verify
 
 
+class UnexpectedStatus(ValueError):
+    def __init__(self, status):
+        self.status = status
+
+
+class CheckpointFailure(ValueError):
+    pass
+
+
 def require(condition, message):
     if not condition:
         raise ValueError(message)
@@ -56,7 +65,8 @@ class Client:
         except HTTPError as error:
             response = error
         with response:
-            require(response.code == expected, f"GET {path}: expected {expected}, got {response.code}")
+            if response.code != expected:
+                raise UnexpectedStatus(response.code)
             media = response.headers.get("Content-Type", "")
             wanted = "application/problem+json" if expected >= 400 else "application/json"
             require(media.split(";")[0].strip().lower() == wanted, "unexpected media type")
@@ -70,10 +80,22 @@ class Client:
 
 
 def checkpoint(client, path, language, status, validator=None):
-    body = client.get(path, language, status)
-    if validator is not None:
-        validator(body)
-    print(f"PASS GET {path} {language} {status}")
+    try:
+        body = client.get(path, language, status)
+        if validator is not None:
+            validator(body)
+    except UnexpectedStatus as error:
+        reason = f"expected HTTP {status}, got HTTP {error.status}"
+    except (URLError, OSError):
+        reason = "transport failed"
+    except (ValueError, TypeError, KeyError):
+        reason = "response failed contract validation"
+    else:
+        print(f"PASS GET {path} {language} {status}")
+        return
+    # Report only the fixed checkpoint and a known reason, never the response
+    # body, origin, raw exception, or arbitrary response headers.
+    raise CheckpointFailure(f"FAIL GET {path} {language}: {reason}") from None
 
 
 def run(client):
@@ -95,7 +117,10 @@ def main():
     try:
         require(0 < args.timeout <= 60, "invalid timeout")
         run(Client(args.origin, args.timeout))
-    except (ValueError, URLError, OSError, TypeError, KeyError) as error:
+    except CheckpointFailure as error:
+        print(error, file=sys.stderr)
+        return 1
+    except (ValueError, URLError, OSError, TypeError, KeyError):
         # Never print server response bodies or raw transport details.
         print("Read-only smoke FAILED; inspect the last completed checkpoint and server logs.", file=sys.stderr)
         return 1
