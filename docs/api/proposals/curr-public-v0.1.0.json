@@ -108,12 +108,21 @@
             "description": "Approved published public projection only",
             "headers": {
               "Content-Language": {
+                "required": true,
                 "schema": {
                   "type": "string",
                   "enum": [
                     "ar",
                     "en"
                   ]
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Must contain the Accept-Language field name (case insensitive); additional Vary fields allowed.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)[Aa][Cc][Cc][Ee][Pp][Tt]-[Ll][Aa][Nn][Gg][Uu][Aa][Gg][Ee](\\s*,|\\s*$)"
                 }
               }
             },
@@ -133,6 +142,26 @@
                   "$ref": "#/components/schemas/Problem"
                 }
               }
+            },
+            "headers": {
+              "Content-Language": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Must contain the Accept-Language field name (case insensitive); additional Vary fields allowed.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)[Aa][Cc][Cc][Ee][Pp][Tt]-[Ll][Aa][Nn][Gg][Uu][Aa][Gg][Ee](\\s*,|\\s*$)"
+                }
+              }
             }
           },
           "429": {
@@ -143,6 +172,26 @@
                   "$ref": "#/components/schemas/Problem"
                 }
               }
+            },
+            "headers": {
+              "Content-Language": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Must contain the Accept-Language field name (case insensitive); additional Vary fields allowed.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)[Aa][Cc][Cc][Ee][Pp][Tt]-[Ll][Aa][Nn][Gg][Uu][Aa][Gg][Ee](\\s*,|\\s*$)"
+                }
+              }
             }
           },
           "500": {
@@ -151,6 +200,26 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Content-Language": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Must contain the Accept-Language field name (case insensitive); additional Vary fields allowed.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)[Aa][Cc][Cc][Ee][Pp][Tt]-[Ll][Aa][Nn][Gg][Uu][Aa][Gg][Ee](\\s*,|\\s*$)"
                 }
               }
             }
@@ -173,7 +242,7 @@
         ],
         "operationId": "get__programs__programId",
         "summary": "Read market-eligible published program",
-        "description": "Same approved published active market, academic curriculum and bilingual publication rules as list. Public ID from list; web slug resolution remains open. Unknown, draft, retired, unavailable or out-of-market ID returns identical 404. No privileged projection even with credentials. Prices separate GEO endpoint; no checkout or Quran text.",
+        "description": "Same approved published active market, academic curriculum and bilingual publication rules as list. Public ID from list; web slug resolution remains open. Unknown, draft, retired, unavailable or out-of-market ID returns an identical 404 status, problem type, machine code and localized message at a fixed locale; request URI and trace metadata may differ only without revealing denial reason. No privileged projection even with credentials. Prices separate GEO endpoint; no checkout or Quran text.",
         "parameters": [
           {
             "name": "Accept-Language",
@@ -198,9 +267,7 @@
             "in": "path",
             "required": true,
             "schema": {
-              "type": "string",
-              "minLength": 1,
-              "maxLength": 128
+              "$ref": "#/components/schemas/PublicProgramId"
             }
           }
         ],
@@ -209,12 +276,21 @@
             "description": "Approved published public projection only",
             "headers": {
               "Content-Language": {
+                "required": true,
                 "schema": {
                   "type": "string",
                   "enum": [
                     "ar",
                     "en"
                   ]
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Must contain the Accept-Language field name (case insensitive); additional Vary fields allowed.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)[Aa][Cc][Cc][Ee][Pp][Tt]-[Ll][Aa][Nn][Gg][Uu][Aa][Gg][Ee](\\s*,|\\s*$)"
                 }
               }
             },
@@ -234,6 +310,26 @@
                   "$ref": "#/components/schemas/Problem"
                 }
               }
+            },
+            "headers": {
+              "Content-Language": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Must contain the Accept-Language field name (case insensitive); additional Vary fields allowed.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)[Aa][Cc][Cc][Ee][Pp][Tt]-[Ll][Aa][Nn][Gg][Uu][Aa][Gg][Ee](\\s*,|\\s*$)"
+                }
+              }
             }
           },
           "422": {
@@ -242,6 +338,26 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Content-Language": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Must contain the Accept-Language field name (case insensitive); additional Vary fields allowed.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)[Aa][Cc][Cc][Ee][Pp][Tt]-[Ll][Aa][Nn][Gg][Uu][Aa][Gg][Ee](\\s*,|\\s*$)"
                 }
               }
             }
@@ -254,6 +370,26 @@
                   "$ref": "#/components/schemas/Problem"
                 }
               }
+            },
+            "headers": {
+              "Content-Language": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Must contain the Accept-Language field name (case insensitive); additional Vary fields allowed.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)[Aa][Cc][Cc][Ee][Pp][Tt]-[Ll][Aa][Nn][Gg][Uu][Aa][Gg][Ee](\\s*,|\\s*$)"
+                }
+              }
             }
           },
           "500": {
@@ -262,6 +398,26 @@
               "application/problem+json": {
                 "schema": {
                   "$ref": "#/components/schemas/Problem"
+                }
+              }
+            },
+            "headers": {
+              "Content-Language": {
+                "required": true,
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                }
+              },
+              "Vary": {
+                "required": true,
+                "description": "Must contain the Accept-Language field name (case insensitive); additional Vary fields allowed.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "(^|,\\s*)[Aa][Cc][Cc][Ee][Pp][Tt]-[Ll][Aa][Nn][Gg][Uu][Aa][Gg][Ee](\\s*,|\\s*$)"
                 }
               }
             }
@@ -334,9 +490,7 @@
         "additionalProperties": false,
         "properties": {
           "id": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 128
+            "$ref": "#/components/schemas/PublicProgramId"
           },
           "slug": {
             "type": "string",
@@ -375,7 +529,15 @@
           "title_ar",
           "title_en",
           "level"
-        ]
+        ],
+        "dependentRequired": {
+          "description_ar": [
+            "description_en"
+          ],
+          "description_en": [
+            "description_ar"
+          ]
+        }
       },
       "ProgramListResponse": {
         "type": "object",
@@ -413,6 +575,12 @@
         "required": [
           "data"
         ]
+      },
+      "PublicProgramId": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 128,
+        "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]*$"
       }
     }
   }

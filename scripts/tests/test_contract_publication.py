@@ -318,6 +318,19 @@ class CurriculumReviewCandidateTest(unittest.TestCase):
         self.assertFalse(schemas["Program"]["additionalProperties"])
         self.assertEqual({"id", "slug", "title_ar", "title_en", "level", "description_ar", "description_en"}, set(schemas["Program"]["properties"]))
         self.assertIn("title_en", schemas["Program"]["required"])
+        self.assertEqual({"description_ar": ["description_en"], "description_en": ["description_ar"]}, schemas["Program"]["dependentRequired"])
+        id_ref = schemas["Program"]["properties"]["id"]
+        self.assertEqual(id_ref, next(p["schema"] for p in self.draft["paths"]["/api/v1/programs/{programId}"]["get"]["parameters"] if p["name"] == "programId"))
+        import re
+        pattern = schemas["PublicProgramId"]["pattern"]
+        for value in [".", "..", "a/b", "%2e", "a?b", ""]:
+            self.assertIsNone(re.fullmatch(pattern, value))
+        self.assertIsNotNone(re.fullmatch(pattern, "prog-123"))
+        for methods in self.draft["paths"].values():
+            for response in methods["get"]["responses"].values():
+                self.assertTrue(response["headers"]["Content-Language"]["required"])
+                self.assertTrue(response["headers"]["Vary"]["required"])
+                self.assertIsNotNone(re.search(response["headers"]["Vary"]["schema"]["pattern"], "Origin, Accept-Language"))
         cursor = schemas["ProgramListResponse"]["properties"]["next_cursor"]
         self.assertEqual(["string", "null"], cursor["type"])
         self.assertEqual(1, cursor["minLength"])
