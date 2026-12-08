@@ -40,7 +40,12 @@ class GeoCandidateTest(unittest.TestCase):
             cursor = schemas[name]["properties"]["next_cursor"]
             self.assertEqual(1, cursor["minLength"])
             self.assertEqual(["string", "null"], cursor["type"])
-        self.assertIn("A paused-only catalogue returns", self.draft["paths"]["/api/v1/public/markets"]["get"]["description"])
+        description = self.draft["paths"]["/api/v1/public/markets"]["get"]["description"]
+        self.assertIn("A paused-only catalogue returns", description)
+        self.assertIn("explicitly approved and published", description)
+        self.assertIn("exclude unapproved records even if published", description)
+        pricing = self.draft["paths"]["/api/v1/public/pricing"]["get"]["description"]
+        self.assertIn("approved and published active market", pricing)
 
     def test_query_and_error_contract(self):
         for path, operations in self.draft["paths"].items():
