@@ -14,7 +14,8 @@ from verify_consumer_contract import verify_bundle
 class StrictContractJsonTest(unittest.TestCase):
     def test_duplicate_nested_members_and_nonfinite_values_rejected(self):
         for raw in (b'{"info":{"version":"0.1.0","version":"0.2.0"}}',
-                    b'{"value":NaN}', b'{"value":Infinity}', b'{"value":-Infinity}'):
+                    b'{"value":NaN}', b'{"value":Infinity}', b'{"value":-Infinity}',
+                    b'{"value":1e999}', b'{"value":-1e999}'):
             with self.subTest(raw=raw), self.assertRaises(ValueError):
                 strict_json(raw)
 
@@ -72,6 +73,33 @@ class ContractCompatibilityTest(unittest.TestCase):
         self.new["components"]["schemas"]["Item"]["properties"]["id"]["type"] = "string"
         with self.assertRaisesRegex(ValueError, "changed existing component"):
             compatible(self.old, self.new)
+
+    def test_existing_json_types_cannot_change_even_with_version_bump(self):
+        for location in ("global", "info", "operation", "component"):
+            with self.subTest(location=location):
+                before = copy.deepcopy(self.old)
+                if location == "global":
+                    target = before
+                elif location == "info":
+                    target = before["info"]
+                elif location == "operation":
+                    target = before["paths"]["/api/v1/items"]["get"]
+                else:
+                    target = before["components"]["schemas"]["Item"]
+                target["x-test"] = {"nested": [True]}
+                after = copy.deepcopy(before)
+                if location == "global":
+                    changed = after
+                elif location == "info":
+                    changed = after["info"]
+                elif location == "operation":
+                    changed = after["paths"]["/api/v1/items"]["get"]
+                else:
+                    changed = after["components"]["schemas"]["Item"]
+                changed["x-test"]["nested"][0] = 1
+                after["info"]["version"] = "0.2.0"
+                with self.assertRaises(ValueError):
+                    compatible(before, after)
 
     def test_security_relaxation_rejected(self):
         self.new["paths"]["/api/v1/items"]["get"]["security"] = []
