@@ -6,11 +6,10 @@ Never send HTTP requests or invent a response fixture.
 """
 import argparse
 import hashlib
-import json
 import re
 from pathlib import Path
 
-from publish_api_contract import version
+from publish_api_contract import strict_json, version
 from verify_openapi_contract import HTTP_METHODS, check_references, path_item
 
 FILES = {"implemented.openapi.json", "manifest.json", "SHA256SUMS"}
@@ -30,7 +29,7 @@ def verify_bundle(directory, *, expected_commit, expected_version, expected_sha2
     digest = hashlib.sha256(raw).hexdigest()
     if digest != expected_sha256:
         raise ValueError("Contract digest does not match trusted pin")
-    manifest = json.loads(entries["manifest.json"].read_bytes())
+    manifest = strict_json(entries["manifest.json"].read_bytes())
     expected = {"contract": "usayd-api-implemented", "version": expected_version,
                 "source_commit": expected_commit, "sha256": digest,
                 "file": "implemented.openapi.json"}
@@ -39,7 +38,7 @@ def verify_bundle(directory, *, expected_commit, expected_version, expected_sha2
             raise ValueError("Manifest mismatch: " + key)
     if entries["SHA256SUMS"].read_bytes() != (digest + "  implemented.openapi.json\n").encode():
         raise ValueError("Checksum manifest mismatch")
-    document = json.loads(raw)
+    document = strict_json(raw)
     version(document)
     if document["info"]["version"] != expected_version:
         raise ValueError("Document version mismatch")

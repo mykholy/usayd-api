@@ -3,10 +3,40 @@
 import argparse
 import hashlib
 import json
+import math
 import re
 from pathlib import Path
 
 from verify_openapi_contract import HTTP_METHODS, check_references, path_item
+
+
+def strict_json(raw):
+    """Reject ambiguous JSON before hashing, compatibility checks or SDK intake."""
+    def unique_object(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError("Duplicate JSON member: " + key)
+            result[key] = value
+        return result
+
+    def reject_constant(value):
+        raise ValueError("Invalid JSON numeric constant: " + value)
+
+    def finite_float(value):
+        number = float(value)
+        if not math.isfinite(number):
+            raise ValueError("JSON number exceeds finite float range: " + value)
+        return number
+
+    return json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant,
+                      parse_float=finite_float)
+
+
+def same_json(left, right):
+    """Compare JSON types as well as values; Python bool is a subclass of int."""
+    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(
+        right, sort_keys=True, allow_nan=False)
 
 
 def version(document):
@@ -23,13 +53,15 @@ def compatible(previous, current, *, bytes_changed=False):
     # Freeze global semantics, path-level metadata, existing operations and all
     # existing component entries. This is deliberately stricter than general
     # OpenAPI compatibility, even for 0.x versions.
-    if {k: v for k, v in previous.items() if k not in {"info", "paths", "components"}} != {
-        k: v for k, v in current.items() if k not in {"info", "paths", "components"}
-    }:
+    if not same_json(
+        {k: v for k, v in previous.items() if k not in {"info", "paths", "components"}},
+        {k: v for k, v in current.items() if k not in {"info", "paths", "components"}},
+    ):
         raise ValueError("global contract change requires separate reviewed compatibility policy")
-    if {k: v for k, v in previous["info"].items() if k not in {"version", "title", "description"}} != {
-        k: v for k, v in current["info"].items() if k not in {"version", "title", "description"}
-    }:
+    if not same_json(
+        {k: v for k, v in previous["info"].items() if k not in {"version", "title", "description"}},
+        {k: v for k, v in current["info"].items() if k not in {"version", "title", "description"}},
+    ):
         raise ValueError("contract info metadata changed outside approved fields")
     added = False
     old_paths, new_paths = previous["paths"], current["paths"]
@@ -38,7 +70,7 @@ def compatible(previous, current, *, bytes_changed=False):
             raise ValueError("removed path: " + path)
         before, after = path_item(previous, raw), path_item(current, new_paths[path])
         for key, value in before.items():
-            if key not in after or after[key] != value:
+            if key not in after or not same_json(after[key], value):
                 raise ValueError("changed existing path item: " + path + " " + key)
         for key in after.keys() - before.keys():
             if key not in HTTP_METHODS:
@@ -50,19 +82,19 @@ def compatible(previous, current, *, bytes_changed=False):
         if category not in new_components or not isinstance(entries, dict):
             raise ValueError("removed or unsupported component category: " + category)
         for key, value in entries.items():
-            if new_components[category].get(key) != value:
+            if key not in new_components[category] or not same_json(new_components[category][key], value):
                 raise ValueError("changed existing component: " + category + "/" + key)
         added |= bool(new_components[category].keys() - entries.keys())
     added |= bool(new_components.keys() - old_components.keys())
     if added and new[1] <= old[1]:
         raise ValueError("additive contract changes require a minor version increase")
-    if (previous != current or bytes_changed) and new <= old:
+    if (not same_json(previous, current) or bytes_changed) and new <= old:
         raise ValueError("changed artifact requires an increased version")
     check_references(current, current)
 
 
 def publish(raw, commit, output):
-    document = json.loads(raw)
+    document = strict_json(raw)
     version(document)
     check_references(document, document)
     if not re.fullmatch(r"[0-9a-f]{40}", commit):
@@ -93,7 +125,7 @@ def main():
     args = parser.parse_args()
     try:
         old, new = args.baseline.read_bytes(), args.current.read_bytes()
-        compatible(json.loads(old), json.loads(new), bytes_changed=old != new)
+        compatible(strict_json(old), strict_json(new), bytes_changed=old != new)
         publish(new, args.commit, args.output)
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         parser.exit(1, f"Contract compatibility failed: {error}\n")
