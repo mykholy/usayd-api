@@ -36,7 +36,7 @@ class ReserveBookingTest extends TestCase
         $request = $this->request();
         $store = $this->createMock(BookingReservationTransaction::class);
         $steps = [];
-        $store->expects($this->once())->method('run')->with($request, $this->isType('callable'))->willReturnCallback(
+        $store->expects($this->once())->method('run')->with($request, $this->callback(is_callable(...)))->willReturnCallback(
             function (BookingReservation $input, callable $operation) use (&$steps): string {
                 $steps[] = 'lock';
 
