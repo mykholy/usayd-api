@@ -1,0 +1,74 @@
+{
+  "status": "PROPOSED_NOT_APPROVED",
+  "no_runtime_activation": true,
+  "prerequisite": "USYD-80 In Review; technical, GEO and academic approvals pending",
+  "operations": [
+    {
+      "operationId": "get__programs",
+      "method": "GET",
+      "path": "/api/v1/programs",
+      "state": "BASELINE_DRAFT_CORRECTION",
+      "source": "FR-CURR-001"
+    },
+    {
+      "operationId": "get__programs__programId",
+      "method": "GET",
+      "path": "/api/v1/programs/{programId}",
+      "state": "BASELINE_DRAFT_CORRECTION",
+      "source": "FR-CURR-001/002"
+    },
+    {
+      "operationId": "listQuranSources",
+      "method": "GET",
+      "path": "/api/v1/admin/quran-sources",
+      "state": "BLOCKED_O06",
+      "source": "P-09"
+    },
+    {
+      "operationId": "listQuestionBankItems",
+      "method": "GET",
+      "path": "/api/v1/question-bank-items",
+      "state": "PROPOSED",
+      "source": "P-10"
+    },
+    {
+      "operationId": "listAdminLibraryItems",
+      "method": "GET",
+      "path": "/api/v1/admin/library-items",
+      "state": "BLOCKED_LICENSING",
+      "source": "P-17"
+    },
+    {
+      "operationId": "listLibraryItems",
+      "method": "GET",
+      "path": "/api/v1/library-items",
+      "state": "BLOCKED_ENTITLEMENTS_LICENSING",
+      "source": "P-18"
+    },
+    {
+      "operationId": "createProgramDraft",
+      "method": "POST",
+      "path": "/api/v1/admin/programs",
+      "state": "PROPOSED",
+      "source": "P-51"
+    },
+    {
+      "operationId": "createQuestionDraft",
+      "method": "POST",
+      "path": "/api/v1/question-bank-items",
+      "state": "PROPOSED",
+      "source": "P-52"
+    },
+    {
+      "operationId": "decideQuestionItem",
+      "method": "POST",
+      "path": "/api/v1/question-bank-items/{itemId}/decision",
+      "state": "PROPOSED",
+      "source": "P-53"
+    }
+  ],
+  "gaps": [
+    "Scoped admin list and publish/archive contract missing; do not expose drafts through public GET.",
+    "FR-CURR-004 exact corpus/riwayah and passage bounds pending O-06."
+  ]
+}
