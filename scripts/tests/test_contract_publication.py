@@ -4,6 +4,7 @@ import json
 import sys
 import tempfile
 import unittest
+from decimal import Decimal
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -21,7 +22,7 @@ class StrictContractJsonTest(unittest.TestCase):
 
     def test_unique_members_and_valid_number_allowed(self):
         self.assertEqual(strict_json(b'{"a":{"x":1},"b":{"x":2},"n":1.25}'),
-                         {"a": {"x": 1}, "b": {"x": 2}, "n": 1.25})
+                         {"a": {"x": 1}, "b": {"x": 2}, "n": Decimal("1.25")})
 
     def test_publication_rejects_ambiguous_bytes_before_writing(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -100,6 +101,25 @@ class ContractCompatibilityTest(unittest.TestCase):
                 after["info"]["version"] = "0.2.0"
                 with self.assertRaises(ValueError):
                     compatible(before, after)
+
+    def test_existing_decimal_constraint_cannot_change_below_float_precision(self):
+        self.old["components"]["schemas"]["Item"]["properties"]["ratio"] = {
+            "type": "number", "maximum": "EXACT_VALUE"}
+        before = json.dumps(self.old).replace('"EXACT_VALUE"', "0.1000000000000000001")
+        after = before.replace("0.1.0", "0.1.1").replace(
+            "0.1000000000000000001", "0.1000000000000000002")
+        self.assertEqual(float("0.1000000000000000001"), float("0.1000000000000000002"))
+        with self.assertRaisesRegex(ValueError, "changed existing component"):
+            compatible(strict_json(before), strict_json(after), bytes_changed=True)
+        equivalent = before.replace("0.1.0", "0.1.1").replace(
+            "0.1000000000000000001", "0.100000000000000000100")
+        compatible(strict_json(before), strict_json(equivalent), bytes_changed=True)
+
+    def test_version_rejects_non_ascii_digits(self):
+        for value in ("0.1١.0", "0.1.1١"):
+            with self.subTest(value=value), self.assertRaisesRegex(ValueError, "MAJOR.MINOR.PATCH"):
+                self.new["info"]["version"] = value
+                compatible(self.old, self.new)
 
     def test_security_relaxation_rejected(self):
         self.new["paths"]["/api/v1/items"]["get"]["security"] = []
