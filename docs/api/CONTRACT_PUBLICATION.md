@@ -8,7 +8,7 @@ Use only `docs/api/implemented.openapi.json` (version is declared in the artifac
 
 ## Version and compatibility policy
 
-- Stable MAJOR.MINOR.PATCH; no prerelease/leading-zero identifiers. The contract artifact version is independent of application version and the /api/v1 route prefix.
+- Stable ASCII MAJOR.MINOR.PATCH; no prerelease/leading-zero identifiers. The contract artifact version is independent of application version and the /api/v1 route prefix.
 - No change to published bytes under the same version. Documentation-only edits to info.title/description or formatting require a patch increment.
 - A new operation/path or component requires a minor increment, preserving every existing operation, component, path-level metadata and global contract/security settings. Route parity still applies to additions; proposed endpoints remain subject to Gate A.
 - The conservative v1 freeze rejects any structural change to an existing operation or existing component, even if a human might judge a particular change backward compatible. No automatic exception or major-version bypass. A future approved parallel v2 contract and migration plan must have separate reviewed tooling.
@@ -47,4 +47,4 @@ The offline check validates exact files and bytes, manifest identity, checksum, 
 
 Publication and offline intake reject duplicate JSON object members at every depth and non-standard numeric constants (`NaN`, `Infinity`, `-Infinity`) before interpreting contract semantics. A matching hash alone cannot resolve ambiguous JSON interpretation between SDK generators. The active contract bytes and version are unchanged.
 
-The structural freeze compares JSON value types as well as values (for example, a boolean cannot become an integer), and rejects numbers that overflow the parser's finite float range. These safeguards do not replace a semantic schema review or change the active OpenAPI artifact.
+The structural freeze compares JSON value types as well as values (for example, a boolean cannot become an integer), keeps exact decimal values for comparisons so binary floating-point rounding cannot hide changes, and rejects numbers that overflow the parser's finite float range. These safeguards do not replace a semantic schema review or change the active OpenAPI artifact.
