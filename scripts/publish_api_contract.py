@@ -5,6 +5,7 @@ import hashlib
 import json
 import math
 import re
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from verify_openapi_contract import HTTP_METHODS, check_references, path_item
@@ -24,10 +25,12 @@ def strict_json(raw):
         raise ValueError("Invalid JSON numeric constant: " + value)
 
     def finite_float(value):
-        number = float(value)
-        if not math.isfinite(number):
+        if not math.isfinite(float(value)):
             raise ValueError("JSON number exceeds finite float range: " + value)
-        return number
+        try:
+            return Decimal(value)
+        except InvalidOperation as error:
+            raise ValueError("JSON number exceeds decimal parser range") from error
 
     return json.loads(raw, object_pairs_hook=unique_object, parse_constant=reject_constant,
                       parse_float=finite_float)
@@ -35,13 +38,20 @@ def strict_json(raw):
 
 def same_json(left, right):
     """Compare JSON types as well as values; Python bool is a subclass of int."""
-    return json.dumps(left, sort_keys=True, allow_nan=False) == json.dumps(
-        right, sort_keys=True, allow_nan=False)
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict):
+        return left.keys() == right.keys() and all(same_json(value, right[key]) for key, value in left.items())
+    if isinstance(left, list):
+        return len(left) == len(right) and all(same_json(a, b) for a, b in zip(left, right))
+    if isinstance(left, Decimal) and left.is_zero() and right.is_zero():
+        return left.is_signed() == right.is_signed()
+    return left == right
 
 
 def version(document):
     value = document["info"]["version"]
-    if not isinstance(value, str) or not re.fullmatch(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)", value):
+    if not isinstance(value, str) or not re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", value):
         raise ValueError("expected stable MAJOR.MINOR.PATCH contract version")
     return tuple(map(int, value.split(".")))
 
