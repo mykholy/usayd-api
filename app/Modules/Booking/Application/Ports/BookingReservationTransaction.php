@@ -13,7 +13,8 @@ interface BookingReservationTransaction
      * in a globally consistent order, and roll back every side effect on failure.
      * The concrete adapter must resolve idempotency under the same transaction:
      * same actor/key/body returns the existing result; changed body conflicts.
-     * @param callable(): string $operation
+     *
+     * @param  callable(): string  $operation
      */
     public function run(BookingReservation $request, callable $operation): string;
 
