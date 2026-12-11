@@ -30,16 +30,27 @@ final readonly class ListScopedBookings
             ? $this->reader->forLearner($accountId, $from, $to, $limit)
             : $this->reader->forTeacher($accountId, $from, $to, $limit);
 
+        if (! array_is_list($rows)) {
+            throw new UnexpectedValueException('booking_reader_shape_violation');
+        }
+
         if (count($rows) > $limit) {
             throw new UnexpectedValueException('booking_reader_limit_violation');
         }
 
+        $seen = [];
         foreach ($rows as $row) {
             if (! $row instanceof BookingRead
                 || ($role === 'learner' ? $row->learnerAccountId : $row->teacherAccountId) !== $accountId
                 || $row->startsAt >= $to || $row->endsAt <= $from) {
                 throw new UnexpectedValueException('booking_reader_scope_violation');
             }
+
+            if (isset($seen[$row->id])) {
+                throw new UnexpectedValueException('booking_reader_duplicate_violation');
+            }
+
+            $seen[$row->id] = true;
         }
 
         return $rows;
