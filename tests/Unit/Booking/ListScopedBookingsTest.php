@@ -61,4 +61,34 @@ class ListScopedBookingsTest extends TestCase
 
         (new ListScopedBookings($reader))->execute(7, 'admin', $this->from(), $this->to(), 20);
     }
+
+    public function test_duplicate_booking_projections_are_rejected(): void
+    {
+        $row = new BookingRead('booking-1', 7, 8, $this->from(), $this->to(), 'confirmed');
+        $reader = $this->createMock(BookingReader::class);
+        $reader->method('forLearner')->willReturn([$row, $row]);
+
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('booking_reader_duplicate_violation');
+        (new ListScopedBookings($reader))->execute(7, 'learner', $this->from(), $this->to(), 20);
+    }
+
+    public function test_non_list_reader_result_is_rejected(): void
+    {
+        $row = new BookingRead('booking-1', 7, 8, $this->from(), $this->to(), 'confirmed');
+        $reader = $this->createMock(BookingReader::class);
+        $reader->method('forLearner')->willReturn(['booking-1' => $row]);
+
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('booking_reader_shape_violation');
+        (new ListScopedBookings($reader))->execute(7, 'learner', $this->from(), $this->to(), 20);
+    }
+
+    public function test_empty_list_is_valid(): void
+    {
+        $reader = $this->createMock(BookingReader::class);
+        $reader->expects($this->once())->method('forLearner')->willReturn([]);
+
+        $this->assertSame([], (new ListScopedBookings($reader))->execute(7, 'learner', $this->from(), $this->to(), 20));
+    }
 }
