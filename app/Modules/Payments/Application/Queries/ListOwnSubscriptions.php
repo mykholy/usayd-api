@@ -27,14 +27,25 @@ final readonly class ListOwnSubscriptions
 
         $rows = $this->reader->forLearner($accountId, $limit);
 
+        if (! array_is_list($rows)) {
+            throw new UnexpectedValueException('subscription_reader_shape_violation');
+        }
+
         if (count($rows) > $limit) {
             throw new UnexpectedValueException('subscription_reader_limit_violation');
         }
 
+        $seen = [];
         foreach ($rows as $row) {
             if (! $row instanceof SubscriptionRead || $row->learnerAccountId !== $accountId) {
                 throw new UnexpectedValueException('subscription_reader_scope_violation');
             }
+
+            if (isset($seen[$row->id])) {
+                throw new UnexpectedValueException('subscription_reader_duplicate_violation');
+            }
+
+            $seen[$row->id] = true;
         }
 
         return $rows;

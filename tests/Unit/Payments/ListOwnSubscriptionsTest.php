@@ -49,4 +49,47 @@ class ListOwnSubscriptionsTest extends TestCase
 
         (new ListOwnSubscriptions($reader))->execute(7, 'learner', 101);
     }
+
+    public function test_duplicate_subscription_is_rejected(): void
+    {
+        $row = new SubscriptionRead('sub-1', 7, 'pkg-1', 'active', 4);
+        $reader = $this->createMock(SubscriptionReader::class);
+        $reader->method('forLearner')->willReturn([$row, $row]);
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('subscription_reader_duplicate_violation');
+
+        (new ListOwnSubscriptions($reader))->execute(7, 'learner', 20);
+    }
+
+    public function test_associative_reader_result_is_rejected(): void
+    {
+        $row = new SubscriptionRead('sub-1', 7, 'pkg-1', 'active', 4);
+        $reader = $this->createMock(SubscriptionReader::class);
+        $reader->method('forLearner')->willReturn(['sub-1' => $row]);
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('subscription_reader_shape_violation');
+
+        (new ListOwnSubscriptions($reader))->execute(7, 'learner', 20);
+    }
+
+    public function test_reader_cannot_exceed_page_limit(): void
+    {
+        $reader = $this->createMock(SubscriptionReader::class);
+        $reader->method('forLearner')->willReturn([
+            new SubscriptionRead('sub-1', 7, 'pkg-1', 'active', 4),
+            new SubscriptionRead('sub-2', 7, 'pkg-1', 'active', 2),
+        ]);
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('subscription_reader_limit_violation');
+
+        (new ListOwnSubscriptions($reader))->execute(7, 'learner', 1);
+    }
+
+    public function test_empty_subscription_page_is_valid(): void
+    {
+        $reader = $this->createMock(SubscriptionReader::class);
+        $reader->expects($this->once())->method('forLearner')->with(7, 1)->willReturn([]);
+
+        $this->assertSame([], (new ListOwnSubscriptions($reader))->execute(7, 'learner', 1));
+    }
 }
