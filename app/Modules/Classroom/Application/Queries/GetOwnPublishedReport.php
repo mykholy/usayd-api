@@ -20,7 +20,7 @@ final readonly class GetOwnPublishedReport
             throw new DomainException('report_scope_denied');
         }
 
-        if ($lessonId === '') {
+        if (trim($lessonId) === '') {
             throw new InvalidArgumentException('invalid_lesson_id');
         }
 
