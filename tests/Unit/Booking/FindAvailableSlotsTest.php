@@ -93,4 +93,52 @@ class FindAvailableSlotsTest extends TestCase
 
         $this->query($reader)->execute(7, 'learner', 'program-1', 'teacher-1', $this->range(), 20, $this->now());
     }
+
+    public function test_empty_availability_is_a_valid_result(): void
+    {
+        $reader = $this->createMock(AvailableSlotReader::class);
+        $reader->expects($this->once())->method('forLearner')->willReturn([]);
+
+        $this->assertSame([], $this->query($reader)->execute(7, 'learner', 'program-1', 'teacher-1', $this->range(), 20, $this->now()));
+    }
+
+    public function test_past_range_never_reaches_reader(): void
+    {
+        $reader = $this->createMock(AvailableSlotReader::class);
+        $reader->expects($this->never())->method('forLearner');
+        $this->expectException(InvalidArgumentException::class);
+        $range = new SlotInterval($this->now()->modify('-1 second'), $this->now()->modify('+1 second'));
+
+        $this->query($reader)->execute(7, 'learner', 'program-1', 'teacher-1', $range, 20, $this->now());
+    }
+
+    public function test_wrong_program_projection_is_rejected(): void
+    {
+        $reader = $this->createMock(AvailableSlotReader::class);
+        $reader->method('forLearner')->willReturn([new AvailableSlot('slot-a', 'teacher-1', 'other-program', $this->range())]);
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('availability_reader_scope_violation');
+
+        $this->query($reader)->execute(7, 'learner', 'program-1', 'teacher-1', $this->range(), 20, $this->now());
+    }
+
+    public function test_reader_cannot_exceed_requested_page_size(): void
+    {
+        $reader = $this->createMock(AvailableSlotReader::class);
+        $reader->method('forLearner')->willReturn([$this->slot('slot-a'), $this->slot('slot-b')]);
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('availability_reader_page_violation');
+
+        $this->query($reader)->execute(7, 'learner', 'program-1', 'teacher-1', $this->range(), 1, $this->now());
+    }
+
+    public function test_non_list_reader_projection_is_rejected(): void
+    {
+        $reader = $this->createMock(AvailableSlotReader::class);
+        $reader->method('forLearner')->willReturn(['slot-a' => $this->slot()]);
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('availability_reader_page_violation');
+
+        $this->query($reader)->execute(7, 'learner', 'program-1', 'teacher-1', $this->range(), 20, $this->now());
+    }
 }
