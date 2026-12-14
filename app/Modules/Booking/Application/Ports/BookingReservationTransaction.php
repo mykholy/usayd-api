@@ -13,6 +13,8 @@ interface BookingReservationTransaction
      * in a globally consistent order, and roll back every side effect on failure.
      * The concrete adapter must resolve idempotency under the same transaction:
      * same actor/key/body returns the existing result; changed body conflicts.
+     * Compare the approved HTTP request identity as well as the resolved reservation
+     * fingerprint when applicable; never key globally or debit on a matching replay.
      *
      * @param  callable(): string  $operation
      */

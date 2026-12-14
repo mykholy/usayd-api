@@ -23,4 +23,21 @@ final readonly class BookingReservation
             throw new InvalidArgumentException('invalid_booking_reservation');
         }
     }
+
+    /**
+     * Candidate identity of the server-resolved reservation, excluding the retry key.
+     * Not a substitute for an HTTP request fingerprint or durable transaction locking.
+     */
+    public function fingerprint(): string
+    {
+        return hash('sha256', json_encode([
+            'booking-reservation-v1',
+            $this->learnerAccountId,
+            $this->teacherId,
+            $this->programId,
+            $this->subscriptionId,
+            $this->slot->startsAt->format('Y-m-d\\TH:i:s.u\\Z'),
+            $this->slot->endsAt->format('Y-m-d\\TH:i:s.u\\Z'),
+        ], JSON_THROW_ON_ERROR));
+    }
 }
