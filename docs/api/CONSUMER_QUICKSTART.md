@@ -92,7 +92,7 @@ Public programmes/packages, market pricing, teacher catalogue, subscription and 
 ## Consumer release checklist
 
 - Pin the approved producer commit, OpenAPI version and SHA256; verify the published artifact with the intake procedure.
-- Import the implemented JSON into Postman or an OpenAPI viewer for exploration; no separate Postman collection or hosted Swagger UI is certified here.
+- Import the implemented JSON into Postman or an OpenAPI viewer for all 19 operations. The existing [mobile authentication Postman collection](mobile-auth.postman_collection.json) covers seven requests (health and six identity operations); follow the [mobile handoff](MOBILE_HANDOFF.md) for isolated test setup and `scripts/verify_mobile_auth_http.py` for the disposable-database HTTP smoke. The handoff is a historical v0.1.0 snapshot, not the full v0.3.0 inventory. No hosted Swagger UI or current deployed acceptance is certified here.
 - Verify actual environment response schemas, positive/negative authentication, account scope, locale, token lifecycle, browser CSRF and idempotency behavior using disposable data.
 - Generate TypeScript/Dart SDKs only after generator and release approval; preserve existing consumer compatibility.
 - Add the contract change, HTTP feature tests, request/response examples and consumer status together with every newly implemented endpoint. No planned endpoint should appear as implemented before production route parity and required review.
