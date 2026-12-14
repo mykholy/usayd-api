@@ -21,7 +21,7 @@ final readonly class ReserveBooking
             throw new DomainException('booking_scope_denied');
         }
 
-        return $this->transaction->run($request, function () use ($request, $serverNow): string {
+        $bookingId = $this->transaction->run($request, function () use ($request, $serverNow): string {
             if ($request->slot->startsAt <= $serverNow) {
                 throw new DomainException('booking_slot_elapsed');
             }
@@ -36,11 +36,17 @@ final readonly class ReserveBooking
 
             $id = $this->transaction->create($request);
 
-            if ($id === '') {
+            if (trim($id) === '') {
                 throw new UnexpectedValueException('booking_missing_identity');
             }
 
             return $id;
         });
+
+        if (trim($bookingId) === '') {
+            throw new UnexpectedValueException('booking_missing_identity');
+        }
+
+        return $bookingId;
     }
 }

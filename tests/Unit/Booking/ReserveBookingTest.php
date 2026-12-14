@@ -11,6 +11,7 @@ use App\Modules\Booking\Domain\SlotInterval;
 use DateTimeImmutable;
 use DomainException;
 use PHPUnit\Framework\TestCase;
+use UnexpectedValueException;
 
 class ReserveBookingTest extends TestCase
 {
@@ -104,5 +105,52 @@ class ReserveBookingTest extends TestCase
         $store->expects($this->never())->method('create');
 
         $this->assertSame('existing-booking', (new ReserveBooking($store))->execute(7, 'learner', $this->request(), $this->now()));
+    }
+
+    public function test_elapsed_slot_does_not_reserve_credit(): void
+    {
+        $store = $this->createMock(BookingReservationTransaction::class);
+        $store->method('run')->willReturnCallback(fn (BookingReservation $input, callable $operation): string => $operation());
+        $store->expects($this->never())->method('slotAvailable');
+        $store->expects($this->never())->method('reserveCredit');
+        $store->expects($this->never())->method('create');
+        $this->expectException(DomainException::class);
+        $this->expectExceptionMessage('booking_slot_elapsed');
+
+        $request = $this->request();
+        (new ReserveBooking($store))->execute(7, 'learner', $request, $request->slot->startsAt);
+    }
+
+    public function test_blank_created_identity_fails_inside_transaction(): void
+    {
+        $store = $this->createMock(BookingReservationTransaction::class);
+        $store->method('run')->willReturnCallback(function (BookingReservation $input, callable $operation): string {
+            try {
+                return $operation();
+            } catch (UnexpectedValueException $exception) {
+                $this->assertSame('booking_missing_identity', $exception->getMessage());
+
+                throw $exception;
+            }
+        });
+        $store->method('slotAvailable')->willReturn(true);
+        $store->method('reserveCredit')->willReturn(true);
+        $store->method('create')->willReturn('   ');
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('booking_missing_identity');
+
+        (new ReserveBooking($store))->execute(7, 'learner', $this->request(), $this->now());
+    }
+
+    public function test_blank_replayed_identity_is_not_reported_as_success(): void
+    {
+        $store = $this->createMock(BookingReservationTransaction::class);
+        $store->method('run')->willReturn(' ');
+        $store->expects($this->never())->method('reserveCredit');
+        $store->expects($this->never())->method('create');
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('booking_missing_identity');
+
+        (new ReserveBooking($store))->execute(7, 'learner', $this->request(), $this->now());
     }
 }
