@@ -49,6 +49,7 @@ final readonly class FindAvailableSlots
 
         foreach ($rows as $row) {
             if (! $row instanceof AvailableSlot || $row->teacherId !== $teacherId || $row->programId !== $programId
+                || $row->interval->startsAt <= $serverNow
                 || $row->interval->startsAt < $range->startsAt || $row->interval->endsAt > $range->endsAt
                 || isset($seen[$row->id])) {
                 throw new UnexpectedValueException('availability_reader_scope_violation');

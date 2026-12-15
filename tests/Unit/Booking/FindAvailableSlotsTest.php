@@ -141,4 +141,26 @@ class FindAvailableSlotsTest extends TestCase
 
         $this->query($reader)->execute(7, 'learner', 'program-1', 'teacher-1', $this->range(), 20, $this->now());
     }
+
+    public function test_slot_starting_now_is_not_advertised_as_bookable(): void
+    {
+        $range = new SlotInterval($this->now(), $this->now()->modify('+1 hour'));
+        $row = new AvailableSlot('slot-now', 'teacher-1', 'program-1', $range);
+        $reader = $this->createMock(AvailableSlotReader::class);
+        $reader->method('forLearner')->willReturn([$row]);
+        $this->expectException(UnexpectedValueException::class);
+        $this->expectExceptionMessage('availability_reader_scope_violation');
+
+        $this->query($reader)->execute(7, 'learner', 'program-1', 'teacher-1', $range, 20, $this->now());
+    }
+
+    public function test_range_starting_now_accepts_future_slots(): void
+    {
+        $range = new SlotInterval($this->now(), $this->now()->modify('+1 hour'));
+        $row = new AvailableSlot('slot-future', 'teacher-1', 'program-1', new SlotInterval($this->now()->modify('+1 second'), $range->endsAt));
+        $reader = $this->createMock(AvailableSlotReader::class);
+        $reader->expects($this->once())->method('forLearner')->willReturn([$row]);
+
+        $this->assertSame([$row], $this->query($reader)->execute(7, 'learner', 'program-1', 'teacher-1', $range, 20, $this->now()));
+    }
 }
