@@ -15,7 +15,7 @@ final readonly class SubscriptionRead
         public string $status,
         public int $creditsRemaining,
     ) {
-        if ($id === '' || $learnerAccountId < 1 || $packageId === '' || $status === '' || $creditsRemaining < 0) {
+        if (trim($id) === '' || $learnerAccountId < 1 || trim($packageId) === '' || trim($status) === '' || $creditsRemaining < 0) {
             throw new InvalidArgumentException('invalid_subscription_projection');
         }
     }
