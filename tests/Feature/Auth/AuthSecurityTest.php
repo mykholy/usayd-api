@@ -306,6 +306,40 @@ class AuthSecurityTest extends TestCase
         $this->assertEquals($data, $aliasResponse->json('data'));
     }
 
+    public function test_active_unverified_account_is_not_reported_as_verified(): void
+    {
+        $user = User::factory()->unverified()->create(['status' => 'active']);
+        $tokens = app(TokenService::class)->issueTokens($user);
+
+        $this->withToken($tokens['access_token'])
+            ->getJson('/api/v1/me')
+            ->assertOk()
+            ->assertJsonPath('data.verification_status', 'pending');
+    }
+
+    public function test_registration_cannot_self_assign_admin_or_verified_status(): void
+    {
+        $response = $this->postJson('/api/v1/auth/register', [
+            'name' => 'Fixture Learner',
+            'email' => 'unverified-registration@example.test',
+            'password' => 'FixturePassword123!',
+            'role' => 'admin',
+            'email_verified_at' => now()->toISOString(),
+            'status' => 'verified',
+        ])->assertCreated();
+
+        $user = User::query()->where('email', 'unverified-registration@example.test')->firstOrFail();
+        $this->assertSame('learner', $user->role);
+        $this->assertNull($user->email_verified_at);
+
+        $this->app['auth']->forgetGuards();
+        $this->withToken($response->json('data.access_token'))
+            ->getJson('/api/v1/me')
+            ->assertOk()
+            ->assertJsonPath('data.roles.0', 'learner')
+            ->assertJsonPath('data.verification_status', 'pending');
+    }
+
     public function test_unauthenticated_request_to_me_returns_401_problem_details(): void
     {
         $response = $this->withHeaders([
