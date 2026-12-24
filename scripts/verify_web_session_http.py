@@ -120,6 +120,21 @@ def run(origin):
     require(SessionClient(origin).call("GET", "/api/v1/me", 401).get("code") == "UNAUTHORIZED",
             "separate browser unexpectedly authenticated")
     checkpoint("own profile and independent anonymous session")
+    # A second real account/browser must not share the first account's session or profile.
+    other_email = f"web-session-smoke-{uuid.uuid4().hex}@example.invalid"
+    other_password = secrets.token_urlsafe(32)
+    BearerClient(origin).call("POST", "/api/v1/auth/register", 201,
+        {"name": "Synthetic Independent Session", "email": other_email,
+         "password": other_password, "locale": "en"})
+    other = SessionClient(origin)
+    other.call("GET", "/sanctum/csrf-cookie", 204)
+    other_id = verify_session_response(other.call("POST", "/api/v1/auth/login", 200,
+        {"email": other_email, "password": other_password}, csrf=other.csrf()), other_email)
+    require(other_id != user_id, "independent account identity collision")
+    require(other.call("GET", "/api/v1/me", 200)["data"]["id"] == other_id and
+            c.call("GET", "/api/v1/me", 200)["data"]["id"] == user_id,
+            "authenticated browser account isolation violated")
+    checkpoint("two authenticated browser sessions remain account-scoped")
     before = c.call("GET", "/api/v1/me/preferences", 200)["data"]
     change = {"locale": "en", "timezone_id": "Asia/Riyadh"}
     key = "web-session-" + uuid.uuid4().hex
@@ -139,6 +154,11 @@ def run(origin):
     require(logout.get("status") == "success", "invalid logout response")
     c.call("GET", "/api/v1/me", 401)
     checkpoint("logout invalidates authenticated session")
+    require(other.call("GET", "/api/v1/me", 200)["data"]["id"] == other_id,
+            "current-session logout affected an independent account")
+    other.call("POST", "/api/v1/auth/logout", 200, {}, csrf=other.csrf())
+    other.call("GET", "/api/v1/me", 401)
+    checkpoint("independent account survives first logout and can revoke its own session")
 
 
 def main():
