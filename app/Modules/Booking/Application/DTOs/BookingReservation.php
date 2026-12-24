@@ -18,7 +18,7 @@ final readonly class BookingReservation
         public SlotInterval $slot,
         public string $idempotencyKey,
     ) {
-        if ($learnerAccountId < 1 || $teacherId === '' || $programId === '' || $subscriptionId === ''
+        if ($learnerAccountId < 1 || trim($teacherId) === '' || trim($programId) === '' || trim($subscriptionId) === ''
             || trim($idempotencyKey) === '' || strlen($idempotencyKey) > 128) {
             throw new InvalidArgumentException('invalid_booking_reservation');
         }

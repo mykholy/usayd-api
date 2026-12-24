@@ -7,6 +7,8 @@ namespace Tests\Unit\Booking;
 use App\Modules\Booking\Application\DTOs\BookingReservation;
 use App\Modules\Booking\Domain\SlotInterval;
 use DateTimeImmutable;
+use InvalidArgumentException;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 
 class BookingReservationTest extends TestCase
@@ -21,6 +23,24 @@ class BookingReservationTest extends TestCase
         string $key = 'test-key',
     ): BookingReservation {
         return new BookingReservation($learner, $teacher, $program, $subscription, new SlotInterval(new DateTimeImmutable($start), new DateTimeImmutable($end)), $key);
+    }
+
+    #[DataProvider('blankBusinessIdentifiers')]
+    public function test_blank_business_identifier_is_rejected(string $teacher, string $program, string $subscription): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->expectExceptionMessage('invalid_booking_reservation');
+
+        $this->reservation(teacher: $teacher, program: $program, subscription: $subscription);
+    }
+
+    public static function blankBusinessIdentifiers(): array
+    {
+        return [
+            'teacher' => [' ', 'program-1', 'subscription-1'],
+            'program' => ['teacher-1', "\t", 'subscription-1'],
+            'subscription' => ['teacher-1', 'program-1', " \t "],
+        ];
     }
 
     public function test_equivalent_instants_and_different_retry_key_have_same_fingerprint(): void
