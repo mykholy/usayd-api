@@ -29,12 +29,20 @@ class GeoCandidateTest(unittest.TestCase):
         self.assertEqual("integer", money["properties"]["amount_minor"]["type"])
         self.assertEqual(0, money["properties"]["amount_minor"]["minimum"])
         self.assertIn("fraction_digits", money["required"])
-        self.assertEqual(3, money["allOf"][0]["then"]["properties"]["fraction_digits"]["const"])
-        self.assertIn("OMR", money["allOf"][0]["if"]["properties"]["currency"]["enum"])
+        expected_scales = {
+            "KWD": 3, "BHD": 3, "OMR": 3,
+            "EGP": 2, "SAR": 2, "AED": 2, "QAR": 2,
+            "USD": 2, "EUR": 2, "GBP": 2,
+        }
         admitted = set(money["properties"]["currency"]["enum"])
-        covered = [code for rule in money["allOf"] for code in rule["if"]["properties"]["currency"]["enum"]]
-        self.assertEqual(admitted, set(covered))
-        self.assertEqual(len(admitted), len(covered))
+        scales = {}
+        for rule in money["allOf"]:
+            scale = rule["then"]["properties"]["fraction_digits"]["const"]
+            for code in rule["if"]["properties"]["currency"]["enum"]:
+                self.assertNotIn(code, scales, f"Duplicate currency rule: {code}")
+                scales[code] = scale
+        self.assertEqual(expected_scales, scales)
+        self.assertEqual(admitted, set(scales))
         self.assertEqual(admitted, set(market["properties"]["default_currency"]["enum"]))
         for name in ["MarketListResponse", "PriceBookResponse"]:
             cursor = schemas[name]["properties"]["next_cursor"]
