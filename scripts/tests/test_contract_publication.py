@@ -309,5 +309,78 @@ class MobileHandoffTest(unittest.TestCase):
             self.assertEqual(variables[key], "")
 
 
+
+class CurriculumReviewCandidateTest(unittest.TestCase):
+    def setUp(self):
+        root = Path(__file__).resolve().parents[2]
+        self.draft = json.loads((root / "docs/api/proposals/curr-public-v0.1.0.json").read_text())
+        self.register = json.loads((root / "docs/api/proposals/curr-register.json").read_text())
+        self.implemented = json.loads((root / "docs/api/implemented.openapi.json").read_text())
+
+    def test_candidate_isolation(self):
+        self.assertEqual("PROPOSED_NOT_APPROVED", self.register["status"])
+        self.assertTrue(self.register["no_runtime_activation"])
+        self.assertEqual({"/api/v1/programs", "/api/v1/programs/{programId}"}, set(self.draft["paths"]))
+        for path, methods in self.draft["paths"].items():
+            self.assertNotIn(path, self.implemented["paths"])
+            self.assertEqual({"get"}, set(methods))
+            op = methods["get"]
+            self.assertEqual([], op["security"])
+            self.assertEqual("PROPOSED", op["x-status"])
+            self.assertEqual("public", op["x-data-classification"])
+            params = {p["name"]: p for p in op["parameters"]}
+            self.assertTrue(params["country"]["required"])
+            self.assertEqual("^[A-Z]{2}$", params["country"]["schema"]["pattern"])
+            self.assertIn("application/problem+json", op["responses"]["422"]["content"])
+
+    def test_public_projection_and_pagination(self):
+        schemas = self.draft["components"]["schemas"]
+        self.assertFalse(schemas["Program"]["additionalProperties"])
+        self.assertEqual({"id", "slug", "title_ar", "title_en", "level", "description_ar", "description_en"}, set(schemas["Program"]["properties"]))
+        self.assertIn("title_en", schemas["Program"]["required"])
+        self.assertEqual({"description_ar": ["description_en"], "description_en": ["description_ar"]}, schemas["Program"]["dependentRequired"])
+        id_ref = schemas["Program"]["properties"]["id"]
+        self.assertEqual(id_ref, next(p["schema"] for p in self.draft["paths"]["/api/v1/programs/{programId}"]["get"]["parameters"] if p["name"] == "programId"))
+        import re
+        pattern = schemas["PublicProgramId"]["pattern"]
+        for value in [".", "..", "a/b", "%2e", "a?b", ""]:
+            self.assertIsNone(re.fullmatch(pattern, value))
+        self.assertIsNotNone(re.fullmatch(pattern, "prog-123"))
+        for methods in self.draft["paths"].values():
+            for response in methods["get"]["responses"].values():
+                self.assertTrue(response["headers"]["Content-Language"]["required"])
+                self.assertTrue(response["headers"]["Vary"]["required"])
+                self.assertIsNotNone(re.search(response["headers"]["Vary"]["schema"]["pattern"], "Origin, Accept-Language"))
+        cursor = schemas["ProgramListResponse"]["properties"]["next_cursor"]
+        self.assertEqual(["string", "null"], cursor["type"])
+        self.assertEqual(1, cursor["minLength"])
+        listing = self.draft["paths"]["/api/v1/programs"]["get"]
+        limit = next(p["schema"] for p in listing["parameters"] if p["name"] == "limit")
+        self.assertEqual((1, 100), (limit["minimum"], limit["maximum"]))
+        detail = self.draft["paths"]["/api/v1/programs/{programId}"]["get"]
+        self.assertIn("identical 404", detail["description"])
+        self.assertIn("application/problem+json", detail["responses"]["404"]["content"])
+
+    def test_register_and_local_refs(self):
+        def walk(node):
+            if isinstance(node, dict):
+                if "$ref" in node:
+                    target = self.draft
+                    self.assertTrue(node["$ref"].startswith("#/"))
+                    for part in node["$ref"][2:].split("/"):
+                        target = target[part]
+                    self.assertIsInstance(target, dict)
+                for value in node.values():
+                    walk(value)
+            elif isinstance(node, list):
+                for value in node:
+                    walk(value)
+        walk(self.draft)
+        ops = self.register["operations"]
+        keys = [(op["method"], op["path"]) for op in ops]
+        self.assertEqual(9, len(keys))
+        self.assertEqual(len(keys), len(set(keys)))
+        self.assertTrue(all(op["state"] != "APPROVED" for op in ops))
+
 if __name__ == "__main__":
     unittest.main()
