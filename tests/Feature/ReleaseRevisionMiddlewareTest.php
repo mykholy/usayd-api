@@ -98,15 +98,29 @@ final class ReleaseRevisionMiddlewareTest extends TestCase
         }
     }
 
-    public function test_middleware_uses_git_fallback_only_when_config_missing(): void
+    public function test_git_fallback_used_only_when_config_missing_and_strict_validation(): void
     {
-        config(['app.revision' => null]);
+        $sha = str_repeat('c', 40);
+        $tmp = sys_get_temp_dir().'/usayd_rev_'.bin2hex(random_bytes(4));
+        File::makeDirectory($tmp.'/.git/refs/heads', 0755, true);
 
-        $response = $this->getJson('/api/v1/public/timezones');
-        $response->assertOk();
+        try {
+            File::put($tmp.'/.git/HEAD', "ref: refs/heads/release+pilot\n");
+            File::put($tmp.'/.git/refs/heads/release+pilot', $sha."\n");
+            AttachReleaseRevision::resetCache();
 
-        $header = $response->headers->get(AttachReleaseRevision::HEADER);
-        $this->assertIsString($header);
-        $this->assertMatchesRegularExpression('/^[0-9a-f]{40}$/', $header);
+            config(['app.revision' => null]);
+            $mw = new AttachReleaseRevision;
+            $this->assertSame($sha, $mw->resolveRevision($tmp));
+
+            config(['app.revision' => $sha]);
+            $this->assertSame($sha, $mw->resolveRevision($tmp));
+
+            config(['app.revision' => $sha."\n"]);
+            $this->assertNull($mw->resolveRevision($tmp));
+        } finally {
+            AttachReleaseRevision::resetCache();
+            File::deleteDirectory($tmp);
+        }
     }
 }

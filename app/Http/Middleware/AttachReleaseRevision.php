@@ -58,7 +58,7 @@ final class AttachReleaseRevision
 
     private static function isValidSha(mixed $value): bool
     {
-        return is_string($value) && preg_match('/^[0-9a-f]{40}$/', $value) === 1;
+        return is_string($value) && preg_match('/^[0-9a-f]{40}\z/', $value) === 1;
     }
 
     private static function readGitHeadSha(string $basePath): ?string
@@ -66,7 +66,7 @@ final class AttachReleaseRevision
         $gitDir = rtrim($basePath, DIRECTORY_SEPARATOR).DIRECTORY_SEPARATOR.'.git';
         $headPath = $gitDir.DIRECTORY_SEPARATOR.'HEAD';
 
-        if (! is_file($headPath) || ! is_readable($headPath)) {
+        if (! @is_file($headPath) || ! @is_readable($headPath)) {
             return null;
         }
 
@@ -85,12 +85,12 @@ final class AttachReleaseRevision
         }
 
         $ref = trim(substr($head, 5));
-        if (preg_match('#^refs/[A-Za-z0-9._/-]+$#', $ref) !== 1 || str_contains($ref, '..')) {
+        if (preg_match('#^refs/[A-Za-z0-9._/+@-]+\z#', $ref) !== 1 || str_contains($ref, '..')) {
             return null;
         }
 
         $refPath = $gitDir.DIRECTORY_SEPARATOR.str_replace('/', DIRECTORY_SEPARATOR, $ref);
-        if (is_file($refPath) && is_readable($refPath)) {
+        if (@is_file($refPath) && @is_readable($refPath)) {
             $refSha = @file_get_contents($refPath);
             if (is_string($refSha)) {
                 $candidate = trim($refSha);
@@ -106,7 +106,7 @@ final class AttachReleaseRevision
     private static function readPackedRefSha(string $gitDir, string $ref): ?string
     {
         $packedRefsPath = $gitDir.DIRECTORY_SEPARATOR.'packed-refs';
-        if (! is_file($packedRefsPath) || ! is_readable($packedRefsPath)) {
+        if (! @is_file($packedRefsPath) || ! @is_readable($packedRefsPath)) {
             return null;
         }
 
