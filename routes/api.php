@@ -4,6 +4,7 @@ use App\Exceptions\ApiException;
 use App\Http\Controllers\Api\V1\Admin\FeatureFlagController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\HealthController;
+use App\Http\Controllers\Api\V1\NotificationController;
 use App\Http\Controllers\Api\V1\QueueMetricsController;
 use App\Http\Controllers\Api\V1\StorageController;
 use App\Models\AuditEvent;
@@ -53,6 +54,8 @@ Route::prefix('v1')->group(function () {
     Route::middleware(['auth:sanctum', 'ability:access-api', 'account.active'])->group(function () {
         Route::get('/me', [AuthController::class, 'me'])->name('api.v1.me');
         Route::get('/me/preferences', RegionalPreferencesController::class)->name('api.v1.me.preferences');
+        Route::get('/me/notifications', [NotificationController::class, 'index'])->name('api.v1.me.notifications.index');
+        Route::post('/me/notifications/{notificationId}/read', [NotificationController::class, 'markRead'])->name('api.v1.me.notifications.read');
         Route::patch('/me/preferences', [RegionalPreferencesController::class, 'update'])
             ->middleware('idempotent')->name('api.v1.me.preferences.update');
 
