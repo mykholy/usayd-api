@@ -16,12 +16,12 @@ final class LiveKitJoinTokenTest extends TestCase
 {
     use RefreshDatabase;
 
-    private function api(User $user, string $method, string $uri, array $data = []): TestResponse
+    private function api(User $user, string $method, string $uri, array $data = [], array $extraHeaders = []): TestResponse
     {
         $this->app['auth']->forgetGuards();
         $token = $user->createToken('test', ['access-api'])->plainTextToken;
 
-        return $this->json($method, $uri, $data, ['Authorization' => "Bearer {$token}", 'Accept' => 'application/json']);
+        return $this->json($method, $uri, $data, array_merge(['Authorization' => "Bearer {$token}", 'Accept' => 'application/json'], $extraHeaders));
     }
 
     public function test_join_emits_hs256_livekit_token_with_recording_disabled_and_enforces_rbac(): void
@@ -43,12 +43,14 @@ final class LiveKitJoinTokenTest extends TestCase
 
         $this->api($other, 'POST', "/api/v1/lessons/{$booking->id}/join")->assertForbidden();
 
-        $res = $this->api($learner, 'POST', "/api/v1/lessons/{$booking->id}/join")
+        $res = $this->api($learner, 'POST', "/api/v1/lessons/{$booking->id}/join", [], ['Idempotency-Key' => 'lk-join-idem-test'])
             ->assertOk()
             ->assertJsonPath('data.can_join', true)
             ->assertJsonPath('data.livekit.url', 'wss://livekit.test.invalid')
             ->assertJsonPath('data.livekit.room', "usayd-lesson-{$booking->id}")
             ->assertJsonPath('data.livekit.recording_enabled', false);
+
+        $this->assertDatabaseMissing('idempotency_keys', ['key' => 'lk-join-idem-test']);
 
         $jwt = (string) $res->json('data.livekit.token');
         [$h, $p, $s] = explode('.', $jwt);
