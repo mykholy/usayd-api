@@ -56,6 +56,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/me', [AuthController::class, 'me'])->name('api.v1.me');
         Route::get('/me/preferences', RegionalPreferencesController::class)->name('api.v1.me.preferences');
         Route::get('/me/notifications', [NotificationController::class, 'index'])->name('api.v1.me.notifications.index');
+        Route::post('/me/notifications/read', [NotificationController::class, 'markBulkRead'])->name('api.v1.me.notifications.read-bulk');
         Route::post('/me/notifications/{notificationId}/read', [NotificationController::class, 'markRead'])->name('api.v1.me.notifications.read');
         Route::patch('/me/preferences', [RegionalPreferencesController::class, 'update'])
             ->middleware('idempotent')->name('api.v1.me.preferences.update');
@@ -67,6 +68,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/bookings/{bookingId}/reschedule', [BookingController::class, 'reschedule'])->middleware('idempotent')->name('api.v1.bookings.reschedule');
         Route::get('/teacher/availability', [TeacherAvailabilityController::class, 'index'])->name('api.v1.teacher.availability.index');
         Route::post('/teacher/availability', [TeacherAvailabilityController::class, 'store'])->middleware('idempotent')->name('api.v1.teacher.availability.store');
+        Route::put('/teachers/me/availability', [TeacherAvailabilityController::class, 'replaceOrAdd'])->middleware('idempotent')->name('api.v1.teachers.me.availability');
         Route::delete('/teacher/availability/{slotId}', [TeacherAvailabilityController::class, 'destroy'])->name('api.v1.teacher.availability.destroy');
         Route::post('/lessons/{lessonId}/join', [LessonController::class, 'join'])->name('api.v1.lessons.join');
         Route::get('/lessons/{lessonId}/attendance', [LessonController::class, 'showAttendance'])->name('api.v1.lessons.attendance.show');

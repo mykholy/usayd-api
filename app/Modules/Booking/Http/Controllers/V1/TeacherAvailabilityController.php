@@ -190,6 +190,76 @@ final class TeacherAvailabilityController
         return response()->json(['data' => ['deleted' => true, 'id' => $deletedId]]);
     }
 
+    public function replaceOrAdd(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user->isTeacher() && ! $user->isAdmin()) {
+            throw ApiException::forbidden();
+        }
+
+        $v = $request->validate([
+            'slots' => ['required', 'array', 'min:1', 'max:20'],
+            'slots.*.starts_at' => ['required', 'date'],
+            'slots.*.ends_at' => ['required', 'date'],
+            'slots.*.program_id' => ['nullable', 'integer', 'min:1', 'exists:programs,id'],
+        ]);
+
+        $utc = new DateTimeZone('UTC');
+        $now = new DateTimeImmutable('now', $utc);
+        $teacherId = (int) $user->id;
+
+        try {
+            $created = ResilientTransaction::run(function () use ($v, $utc, $now, $teacherId, $user): array {
+                $out = [];
+                foreach ($v['slots'] as $idx => $item) {
+                    $startsAt = (new DateTimeImmutable((string) $item['starts_at']))->setTimezone($utc);
+                    $endsAt = (new DateTimeImmutable((string) $item['ends_at']))->setTimezone($utc);
+                    if ($startsAt <= $now || $endsAt <= $startsAt) {
+                        throw ApiException::validation(["slots.{$idx}.starts_at" => ['Each slot must start in the future and end after it starts.']]);
+                    }
+
+                    $startsStr = $startsAt->format('Y-m-d H:i:s');
+                    $endsStr = $endsAt->format('Y-m-d H:i:s');
+                    $overlap = AvailabilitySlot::query()
+                        ->where('teacher_id', $teacherId)
+                        ->where('starts_at', '<', $endsStr)
+                        ->where('ends_at', '>', $startsStr)
+                        ->lockForUpdate()
+                        ->exists();
+
+                    if ($overlap) {
+                        throw new DomainException('availability_slot_overlap');
+                    }
+
+                    $slot = AvailabilitySlot::query()->create([
+                        'teacher_id' => $teacherId,
+                        'program_id' => isset($item['program_id']) ? (int) $item['program_id'] : null,
+                        'starts_at' => $startsStr,
+                        'ends_at' => $endsStr,
+                        'status' => 'open',
+                    ]);
+
+                    AuditEvent::query()->create([
+                        'actor_id' => $user->id,
+                        'subject_type' => 'availability_slot',
+                        'subject_id' => (string) $slot->id,
+                        'action' => 'availability_slot.created',
+                        'purpose' => 'Teacher availability batch upsert via alias API',
+                        'metadata' => ['teacher_id' => $teacherId, 'starts_at' => $startsStr, 'ends_at' => $endsStr],
+                    ]);
+
+                    $out[] = $slot;
+                }
+
+                return $out;
+            });
+        } catch (DomainException $e) {
+            throw ApiException::conflict($e->getMessage());
+        }
+
+        return response()->json(['data' => array_map(fn (AvailabilitySlot $s): array => $this->serialize($s), $created)]);
+    }
+
     /** @return array<string, mixed> */
     private function serialize(AvailabilitySlot $s): array
     {
