@@ -169,6 +169,8 @@ class TransactionalOutboxTest extends TestCase
 
     public function test_artisan_outbox_worker_command_executes_successfully(): void
     {
+        Queue::fake();
+
         $this->service->record(
             eventType: 'command.test',
             aggregateType: 'command',
@@ -181,6 +183,8 @@ class TransactionalOutboxTest extends TestCase
             '--limit' => 10,
             '--queue' => 'notifications',
         ])->assertExitCode(0);
+
+        Queue::assertPushed(DispatchOutboxNotificationJob::class, 1);
 
         $this->assertDatabaseHas('outbox_messages', [
             'aggregate_id' => 'cmd-001',
