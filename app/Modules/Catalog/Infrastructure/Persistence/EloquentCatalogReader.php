@@ -99,6 +99,30 @@ final class EloquentCatalogReader implements CatalogReader, PricingPlanQuoteRead
         ];
     }
 
+    public function findActivePlanForCheckout(string $planCode, ?string $marketCode = null): ?array
+    {
+        $plan = PricingPlan::query()
+            ->where('code', $planCode)
+            ->where('is_active', true)
+            ->whereHas('market', fn (Builder $m) => $m->where('is_active', true)->when($marketCode !== null, fn (Builder $q) => $q->where('code', $marketCode)))
+            ->first();
+
+        if ($plan === null) {
+            return null;
+        }
+
+        return [
+            'id' => (int) $plan->id,
+            'program_id' => $plan->program_id !== null ? (int) $plan->program_id : null,
+            'lessons_per_month' => (int) $plan->lessons_per_month,
+            'code' => $plan->code,
+            'market_code' => $plan->market_code,
+            'currency_code' => $plan->currency_code,
+            'unit_amount_minor' => (int) $plan->unit_amount_minor,
+            'fraction_digits' => (int) $plan->fraction_digits,
+        ];
+    }
+
     private function toPlan(PricingPlan $plan, ?string $programSlug): PricingPlanRead
     {
         return new PricingPlanRead($plan->code, $plan->market_code, $programSlug, $plan->name_ar, $plan->name_en, $plan->currency_code, (int) $plan->unit_amount_minor, (int) $plan->fraction_digits, (int) $plan->lessons_per_month, $plan->billing_period);

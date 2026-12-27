@@ -12,6 +12,7 @@ use App\Modules\Booking\Http\Controllers\V1\TeacherAvailabilityController;
 use App\Modules\Classroom\Http\Controllers\V1\LessonController;
 use App\Modules\Identity\Http\Controllers\V1\RegionalPreferencesController;
 use App\Modules\Identity\Http\Controllers\V1\TimezoneController;
+use App\Modules\Payments\Http\Controllers\V1\CheckoutWebhookController;
 use App\Modules\Payments\Http\Controllers\V1\SubscriptionQuoteController;
 use App\Platform\Observability\Http\Middleware\AuthorizeQueueMetrics;
 use Illuminate\Http\Request;
@@ -34,6 +35,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/storage/download', [StorageController::class, 'download'])->name('api.v1.storage.download');
 
     Route::get('/public/timezones', TimezoneController::class)->name('api.v1.public.timezones');
+    Route::post('/webhooks/payments/{provider}', [CheckoutWebhookController::class, 'webhook'])->name('api.v1.webhooks.payments');
 
     // Authentication and Token Lifecycle
     Route::prefix('auth')->group(function () {
@@ -69,6 +71,10 @@ Route::prefix('v1')->group(function () {
         Route::post('/lessons/{lessonId}/report', [LessonController::class, 'saveReport'])->middleware('idempotent')->name('api.v1.lessons.report.save');
         Route::get('/subscriptions', [SubscriptionQuoteController::class, 'index'])->name('api.v1.subscriptions.index');
         Route::post('/me/checkout-quotes', [SubscriptionQuoteController::class, 'quote'])->middleware('idempotent')->name('api.v1.me.checkout-quotes');
+        Route::post('/me/checkout', [CheckoutWebhookController::class, 'checkout'])->middleware('idempotent')->name('api.v1.me.checkout');
+        Route::post('/subscriptions/{subscriptionId}/renew', [CheckoutWebhookController::class, 'renew'])->middleware('idempotent')->name('api.v1.subscriptions.renew');
+        Route::post('/subscriptions/{subscriptionId}/cancel', [CheckoutWebhookController::class, 'cancel'])->middleware('idempotent')->name('api.v1.subscriptions.cancel');
+        Route::post('/subscriptions/{subscriptionId}/refund-request', [CheckoutWebhookController::class, 'refundRequest'])->middleware('idempotent')->name('api.v1.subscriptions.refund-request');
 
         // Storage Privacy & Signed Links
         Route::post('/storage/signed-url', [StorageController::class, 'generateSignedUrl'])
