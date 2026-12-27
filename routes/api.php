@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\ApiException;
+use App\Http\Controllers\Api\V1\Admin\AdminOperationsController;
 use App\Http\Controllers\Api\V1\Admin\FeatureFlagController;
 use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\HealthController;
@@ -93,6 +94,24 @@ Route::prefix('v1')->group(function () {
         Route::put('/{key}', [FeatureFlagController::class, 'update'])
             ->middleware('require.reason')
             ->name('api.v1.admin.feature-flags.update');
+    });
+
+    // Administration: Operations Console CRUD
+    Route::middleware(['auth:sanctum', 'ability:access-api', 'account.active', 'role:admin'])->prefix('admin')->group(function () {
+        Route::get('/users', [AdminOperationsController::class, 'users'])->name('api.v1.admin.users.index');
+        Route::get('/programs', [AdminOperationsController::class, 'programs'])->name('api.v1.admin.programs.index');
+        Route::post('/programs', [AdminOperationsController::class, 'storeProgram'])->middleware('require.reason')->name('api.v1.admin.programs.store');
+        Route::put('/programs/{programId}', [AdminOperationsController::class, 'updateProgram'])->middleware('require.reason')->name('api.v1.admin.programs.update');
+        Route::get('/pricing-plans', [AdminOperationsController::class, 'pricingPlans'])->name('api.v1.admin.pricing-plans.index');
+        Route::post('/pricing-plans', [AdminOperationsController::class, 'storePricingPlan'])->middleware('require.reason')->name('api.v1.admin.pricing-plans.store');
+        Route::put('/pricing-plans/{planId}', [AdminOperationsController::class, 'updatePricingPlan'])->middleware('require.reason')->name('api.v1.admin.pricing-plans.update');
+        Route::get('/teachers', [AdminOperationsController::class, 'teachers'])->name('api.v1.admin.teachers.index');
+        Route::post('/teachers', [AdminOperationsController::class, 'storeTeacher'])->middleware('require.reason')->name('api.v1.admin.teachers.store');
+        Route::put('/teachers/{teacherId}', [AdminOperationsController::class, 'updateTeacher'])->middleware('require.reason')->name('api.v1.admin.teachers.update');
+        Route::get('/bookings', [AdminOperationsController::class, 'bookings'])->name('api.v1.admin.bookings.index');
+        Route::get('/subscriptions', [AdminOperationsController::class, 'subscriptions'])->name('api.v1.admin.subscriptions.index');
+        Route::get('/payments', [AdminOperationsController::class, 'payments'])->name('api.v1.admin.payments.index');
+        Route::get('/reports', [AdminOperationsController::class, 'reports'])->name('api.v1.admin.reports.index');
     });
 
     // Test harness endpoints restricted strictly to local and testing environments
