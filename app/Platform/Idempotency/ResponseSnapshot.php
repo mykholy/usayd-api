@@ -23,7 +23,7 @@ final readonly class ResponseSnapshot
 
     public static function capture(Response $response, string $locale): self
     {
-        if (! $response instanceof JsonResponse) {
+        if (! $response instanceof JsonResponse || $response->headers->getCookies() !== []) {
             throw ApiException::serverError(__('api.idempotency_response_unsafe'));
         }
 
