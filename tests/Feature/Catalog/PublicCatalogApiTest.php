@@ -130,7 +130,7 @@ final class PublicCatalogApiTest extends TestCase
 
     public function test_catalog_migrations_rollback_and_rerun_cleanly(): void
     {
-        Artisan::call('migrate:rollback', ['--step' => 3, '--force' => true]);
+        Artisan::call('migrate:reset', ['--force' => true]);
         $this->assertFalse(Schema::hasTable('pricing_plans') || Schema::hasTable('programs') || Schema::hasTable('markets'));
         Artisan::call('migrate', ['--force' => true]);
         $this->assertTrue(Schema::hasTable('markets') && Schema::hasTable('programs') && Schema::hasTable('pricing_plans'));

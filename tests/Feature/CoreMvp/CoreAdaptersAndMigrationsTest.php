@@ -101,7 +101,15 @@ final class CoreAdaptersAndMigrationsTest extends TestCase
 
     public function test_core_mvp_migrations_rollback_and_rerun_cleanly(): void
     {
-        Artisan::call('migrate:rollback', ['--step' => 5, '--force' => true]);
+        foreach ([
+            'database/migrations/2026_12_27_000014_create_lesson_reports_table.php',
+            'database/migrations/2026_12_27_000013_create_bookings_table.php',
+            'database/migrations/2026_12_27_000012_create_subscriptions_table.php',
+            'database/migrations/2026_12_27_000011_create_availability_slots_table.php',
+            'database/migrations/2026_12_27_000010_create_teacher_profiles_table.php',
+        ] as $path) {
+            Artisan::call('migrate:rollback', ['--path' => $path, '--force' => true]);
+        }
         $this->assertFalse(Schema::hasTable('lesson_reports') || Schema::hasTable('bookings') || Schema::hasTable('subscriptions') || Schema::hasTable('availability_slots') || Schema::hasTable('teacher_profiles'));
         Artisan::call('migrate', ['--force' => true]);
         $this->assertTrue(Schema::hasTable('teacher_profiles') && Schema::hasTable('availability_slots') && Schema::hasTable('subscriptions') && Schema::hasTable('bookings') && Schema::hasTable('lesson_reports'));
