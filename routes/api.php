@@ -7,8 +7,11 @@ use App\Http\Controllers\Api\V1\HealthController;
 use App\Http\Controllers\Api\V1\QueueMetricsController;
 use App\Http\Controllers\Api\V1\StorageController;
 use App\Models\AuditEvent;
+use App\Modules\Booking\Http\Controllers\V1\BookingController;
+use App\Modules\Classroom\Http\Controllers\V1\LessonController;
 use App\Modules\Identity\Http\Controllers\V1\RegionalPreferencesController;
 use App\Modules\Identity\Http\Controllers\V1\TimezoneController;
+use App\Modules\Payments\Http\Controllers\V1\SubscriptionQuoteController;
 use App\Platform\Observability\Http\Middleware\AuthorizeQueueMetrics;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -49,6 +52,15 @@ Route::prefix('v1')->group(function () {
         Route::get('/me/preferences', RegionalPreferencesController::class)->name('api.v1.me.preferences');
         Route::patch('/me/preferences', [RegionalPreferencesController::class, 'update'])
             ->middleware('idempotent')->name('api.v1.me.preferences.update');
+
+        Route::get('/booking/available-slots', [BookingController::class, 'availableSlots'])->name('api.v1.booking.available-slots');
+        Route::get('/bookings', [BookingController::class, 'index'])->name('api.v1.bookings.index');
+        Route::post('/bookings', [BookingController::class, 'store'])->middleware('idempotent')->name('api.v1.bookings.store');
+        Route::post('/lessons/{lessonId}/join', [LessonController::class, 'join'])->middleware('idempotent')->name('api.v1.lessons.join');
+        Route::get('/lessons/{lessonId}/report', [LessonController::class, 'showReport'])->name('api.v1.lessons.report.show');
+        Route::post('/lessons/{lessonId}/report', [LessonController::class, 'saveReport'])->middleware('idempotent')->name('api.v1.lessons.report.save');
+        Route::get('/subscriptions', [SubscriptionQuoteController::class, 'index'])->name('api.v1.subscriptions.index');
+        Route::post('/me/checkout-quotes', [SubscriptionQuoteController::class, 'quote'])->middleware('idempotent')->name('api.v1.me.checkout-quotes');
 
         // Storage Privacy & Signed Links
         Route::post('/storage/signed-url', [StorageController::class, 'generateSignedUrl'])
