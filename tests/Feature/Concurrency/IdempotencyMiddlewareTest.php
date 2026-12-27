@@ -274,6 +274,25 @@ class IdempotencyMiddlewareTest extends TestCase
         $this->assertDatabaseMissing('idempotency_keys', ['key' => 'sensitive-response']);
     }
 
+    public function test_cookie_bearing_response_is_never_cached_or_committed(): void
+    {
+        $request = Request::create('/api/v1/test/atomic', 'POST', server: ['HTTP_IDEMPOTENCY_KEY' => 'cookie-response']);
+
+        try {
+            app(EnforceIdempotency::class)->handle($request, function () {
+                User::factory()->create(['email' => 'cookie-response@example.test']);
+
+                return response()->json(['status' => 'success'], 201)->cookie('fixture_session', 'fixture-only');
+            });
+            $this->fail('Cookie-bearing response must not be cached');
+        } catch (ApiException $exception) {
+            $this->assertSame(500, $exception->getStatus());
+        }
+
+        $this->assertDatabaseMissing('users', ['email' => 'cookie-response@example.test']);
+        $this->assertDatabaseMissing('idempotency_keys', ['key' => 'cookie-response']);
+    }
+
     public function test_replay_preserves_original_response_language(): void
     {
         $payload = ['action' => 'localized_replay', 'amount' => 1];
