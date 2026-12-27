@@ -10,12 +10,13 @@ use App\Modules\Catalog\Application\DTOs\PricingPlanRead;
 use App\Modules\Catalog\Application\DTOs\ProgramDetailRead;
 use App\Modules\Catalog\Application\DTOs\ProgramSummaryRead;
 use App\Modules\Catalog\Application\Ports\CatalogReader;
+use App\Modules\Catalog\Contracts\PricingPlanQuoteReader;
 use App\Modules\Catalog\Infrastructure\Models\Market;
 use App\Modules\Catalog\Infrastructure\Models\PricingPlan;
 use App\Modules\Catalog\Infrastructure\Models\Program;
 use Illuminate\Database\Eloquent\Builder;
 
-final class EloquentCatalogReader implements CatalogReader
+final class EloquentCatalogReader implements CatalogReader, PricingPlanQuoteReader
 {
     public function activeMarkets(): array
     {
@@ -75,6 +76,27 @@ final class EloquentCatalogReader implements CatalogReader
         $plans = $p->pricingPlans->map(fn (PricingPlan $pl): PricingPlanRead => $this->toPlan($pl, $p->slug))->values()->all();
 
         return new ProgramDetailRead((int) $p->id, $p->slug, $p->title_ar, $p->title_en, $p->summary_ar, $p->summary_en, $p->description_ar, $p->description_en, $p->level, $p->audience, (int) $p->duration_minutes, $plans);
+    }
+
+    public function findActivePlanForQuote(string $planCode, ?string $marketCode = null): ?array
+    {
+        $plan = PricingPlan::query()
+            ->where('code', $planCode)
+            ->where('is_active', true)
+            ->whereHas('market', fn (Builder $m) => $m->where('is_active', true)->when($marketCode !== null, fn (Builder $q) => $q->where('code', $marketCode)))
+            ->first();
+
+        if ($plan === null) {
+            return null;
+        }
+
+        return [
+            'code' => $plan->code,
+            'market_code' => $plan->market_code,
+            'currency_code' => $plan->currency_code,
+            'unit_amount_minor' => (int) $plan->unit_amount_minor,
+            'fraction_digits' => (int) $plan->fraction_digits,
+        ];
     }
 
     private function toPlan(PricingPlan $plan, ?string $programSlug): PricingPlanRead
