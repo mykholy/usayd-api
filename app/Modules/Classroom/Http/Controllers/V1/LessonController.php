@@ -11,6 +11,7 @@ use App\Modules\Classroom\Application\Queries\GetOwnPublishedReport;
 use App\Modules\Classroom\Domain\JoinWindow;
 use App\Modules\Classroom\Infrastructure\Models\LessonAttendance;
 use App\Modules\Classroom\Infrastructure\Models\LessonReport;
+use App\Modules\Classroom\Services\LiveKitTokenGenerator;
 use App\Support\Database\ResilientTransaction;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -19,7 +20,7 @@ use Illuminate\Http\Request;
 
 final class LessonController
 {
-    public function join(Request $request, string $lessonId, LessonBookingAccess $bookings): JsonResponse
+    public function join(Request $request, string $lessonId, LessonBookingAccess $bookings, LiveKitTokenGenerator $livekit): JsonResponse
     {
         if (! ctype_digit($lessonId)) {
             throw ApiException::notFound();
@@ -47,10 +48,18 @@ final class LessonController
             throw ApiException::conflict($now < $startsAt ? 'join_window_not_open' : 'join_window_closed');
         }
 
-        return response()->json(['data' => [
+        $data = [
             'booking_id' => $booking['id'], 'can_join' => true, 'window_status' => 'open',
             'starts_at' => $booking['starts_at'], 'ends_at' => $booking['ends_at'], 'meeting_url' => $booking['meeting_url'],
-        ]]);
+        ];
+
+        $role = $user->isAdmin() ? 'admin' : ((int) $user->id === $booking['teacher_id'] ? 'teacher' : 'learner');
+        $livekitPayload = $livekit->createJoinPayload($booking['id'], (int) $user->id, $role);
+        if ($livekitPayload !== null) {
+            $data['livekit'] = $livekitPayload;
+        }
+
+        return response()->json(['data' => $data]);
     }
 
     public function showReport(Request $request, string $lessonId, LessonBookingAccess $bookings, GetOwnPublishedReport $learnerQuery): JsonResponse
