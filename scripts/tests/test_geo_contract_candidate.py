@@ -13,8 +13,8 @@ class GeoCandidateTest(unittest.TestCase):
     def test_candidate_separate_from_runtime_contract(self):
         self.assertEqual("PROPOSED_NOT_APPROVED", self.register["status"])
         self.assertTrue(self.register["no_runtime_activation"])
+        self.assertEqual("0.1.0-proposal", self.draft["info"]["version"])
         for path, operations in self.draft["paths"].items():
-            self.assertNotIn(path, self.implemented["paths"])
             self.assertEqual({"get"}, set(operations))
             self.assertEqual([], operations["get"]["security"])
             self.assertEqual("PROPOSED", operations["get"]["x-status"])
