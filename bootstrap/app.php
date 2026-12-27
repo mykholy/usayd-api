@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\AssignTraceId;
+use App\Http\Middleware\AttachReleaseRevision;
 use App\Http\Middleware\CheckFeatureFlag;
 use App\Http\Middleware\EnforceIdempotency;
 use App\Http\Middleware\EnsureActiveAccount;
@@ -28,7 +29,10 @@ return Application::configure(basePath: dirname(__DIR__))
             SetApiLocale::class,
             EnsureFrontendRequestsAreStateful::class,
         ]);
-        $middleware->append(AssignTraceId::class);
+        $middleware->append([
+            AssignTraceId::class,
+            AttachReleaseRevision::class,
+        ]);
         $middleware->alias([
             'idempotent' => EnforceIdempotency::class,
             'ability' => CheckForAnyAbility::class,
