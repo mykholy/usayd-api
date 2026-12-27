@@ -55,6 +55,7 @@ Route::prefix('v1')->group(function () {
             ->name('api.v1.storage.signed-url');
     });
 
+    require app_path('Modules/Catalog/Http/Routes/api.php');
     require app_path('Modules/Learning/Http/Routes/api.php');
 
     // Administration: Feature Flags & Kill Switches
