@@ -63,6 +63,25 @@ final class NotificationController extends Controller
         return response()->json(['data' => $this->serialize($n)]);
     }
 
+    public function markBulkRead(Request $request): JsonResponse
+    {
+        $v = $request->validate([
+            'ids' => ['nullable', 'array', 'max:100'],
+            'ids.*' => ['integer', 'min:1'],
+        ]);
+
+        $userId = (int) $request->user()->id;
+        $query = InAppNotification::query()->where('user_id', $userId)->whereNull('read_at');
+        if (! empty($v['ids'])) {
+            $query->whereIn('id', $v['ids']);
+        }
+
+        $marked = $query->update(['read_at' => now()->utc()]);
+        $unread = InAppNotification::query()->where('user_id', $userId)->whereNull('read_at')->count();
+
+        return response()->json(['data' => ['marked_count' => (int) $marked, 'unread_count' => (int) $unread]]);
+    }
+
     /** @return array<string, mixed> */
     private function serialize(InAppNotification $n): array
     {
