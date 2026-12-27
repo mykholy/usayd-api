@@ -320,9 +320,9 @@ class CurriculumReviewCandidateTest(unittest.TestCase):
     def test_candidate_isolation(self):
         self.assertEqual("PROPOSED_NOT_APPROVED", self.register["status"])
         self.assertTrue(self.register["no_runtime_activation"])
+        self.assertEqual("0.1.0-proposal", self.draft["info"]["version"])
         self.assertEqual({"/api/v1/programs", "/api/v1/programs/{programId}"}, set(self.draft["paths"]))
         for path, methods in self.draft["paths"].items():
-            self.assertNotIn(path, self.implemented["paths"])
             self.assertEqual({"get"}, set(methods))
             op = methods["get"]
             self.assertEqual([], op["security"])

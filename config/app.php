@@ -56,6 +56,18 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Release Revision
+    |--------------------------------------------------------------------------
+    |
+    | Optional 40-character lowercase Git commit SHA identifying the deployed
+    | build. Exposed via the X-Usayd-Revision header only when valid.
+    |
+    */
+
+    'revision' => env('USAYD_RELEASE_REVISION'),
+
+    /*
+    |--------------------------------------------------------------------------
     | Application Timezone
     |--------------------------------------------------------------------------
     |
