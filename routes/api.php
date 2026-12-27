@@ -68,7 +68,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/teacher/availability', [TeacherAvailabilityController::class, 'index'])->name('api.v1.teacher.availability.index');
         Route::post('/teacher/availability', [TeacherAvailabilityController::class, 'store'])->middleware('idempotent')->name('api.v1.teacher.availability.store');
         Route::delete('/teacher/availability/{slotId}', [TeacherAvailabilityController::class, 'destroy'])->name('api.v1.teacher.availability.destroy');
-        Route::post('/lessons/{lessonId}/join', [LessonController::class, 'join'])->middleware('idempotent')->name('api.v1.lessons.join');
+        Route::post('/lessons/{lessonId}/join', [LessonController::class, 'join'])->name('api.v1.lessons.join');
         Route::get('/lessons/{lessonId}/attendance', [LessonController::class, 'showAttendance'])->name('api.v1.lessons.attendance.show');
         Route::post('/lessons/{lessonId}/attendance', [LessonController::class, 'recordAttendance'])->middleware('idempotent')->name('api.v1.lessons.attendance.record');
         Route::get('/lessons/{lessonId}/report', [LessonController::class, 'showReport'])->name('api.v1.lessons.report.show');
