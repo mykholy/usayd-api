@@ -9,6 +9,7 @@ use App\Models\AuditEvent;
 use App\Modules\Booking\Contracts\LessonBookingAccess;
 use App\Modules\Classroom\Application\Queries\GetOwnPublishedReport;
 use App\Modules\Classroom\Domain\JoinWindow;
+use App\Modules\Classroom\Infrastructure\Models\LessonAttendance;
 use App\Modules\Classroom\Infrastructure\Models\LessonReport;
 use App\Support\Database\ResilientTransaction;
 use DateTimeImmutable;
@@ -143,6 +144,102 @@ final class LessonController
         });
 
         return response()->json(['data' => $this->serialize($report)], $report->wasRecentlyCreated ? 201 : 200);
+    }
+
+    public function showAttendance(Request $request, string $lessonId, LessonBookingAccess $bookings): JsonResponse
+    {
+        if (! ctype_digit($lessonId)) {
+            throw ApiException::notFound();
+        }
+        $booking = $bookings->findBooking((int) $lessonId);
+        if ($booking === null) {
+            throw ApiException::notFound();
+        }
+
+        $user = $request->user();
+        if (! $user->isAdmin() && (int) $user->id !== $booking['learner_id'] && (int) $user->id !== $booking['teacher_id']) {
+            throw ApiException::forbidden();
+        }
+
+        $attendance = LessonAttendance::query()->where('booking_id', $booking['id'])->first();
+        if ($attendance === null) {
+            throw ApiException::notFound();
+        }
+
+        return response()->json(['data' => $this->serializeAttendance($attendance)]);
+    }
+
+    public function recordAttendance(Request $request, string $lessonId, LessonBookingAccess $bookings): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user->isTeacher() && ! $user->isAdmin()) {
+            throw ApiException::forbidden();
+        }
+        if (! ctype_digit($lessonId)) {
+            throw ApiException::notFound();
+        }
+
+        $v = $request->validate([
+            'status' => ['required', 'string', 'in:present,absent,late'],
+            'notes' => ['nullable', 'string', 'max:2000'],
+        ]);
+
+        $attendance = ResilientTransaction::run(function () use ($bookings, $lessonId, $user, $v): LessonAttendance {
+            $booking = $bookings->findBooking((int) $lessonId, true);
+            if ($booking === null) {
+                throw ApiException::notFound();
+            }
+            if (! $user->isAdmin() && $booking['teacher_id'] !== (int) $user->id) {
+                throw ApiException::forbidden();
+            }
+            if ($booking['status'] === 'cancelled') {
+                throw ApiException::conflict('booking_cancelled');
+            }
+
+            $existing = LessonAttendance::query()->where('booking_id', $booking['id'])->lockForUpdate()->first();
+            $payload = [
+                'teacher_id' => $booking['teacher_id'],
+                'learner_id' => $booking['learner_id'],
+                'status' => $v['status'],
+                'notes' => $v['notes'] ?? null,
+                'marked_by' => (int) $user->id,
+                'marked_at' => now()->utc(),
+            ];
+
+            $saved = $existing === null
+                ? LessonAttendance::query()->create(['booking_id' => $booking['id']] + $payload)
+                : tap($existing)->update($payload);
+
+            $bookings->markCompleted($booking['id']);
+
+            AuditEvent::query()->create([
+                'actor_id' => $user->id,
+                'subject_type' => 'lesson_attendance',
+                'subject_id' => (string) $saved->id,
+                'action' => 'lesson_attendance.recorded',
+                'purpose' => 'Lesson attendance recorded and booking completed',
+                'metadata' => ['booking_id' => $booking['id'], 'status' => $v['status']],
+            ]);
+
+            return $saved;
+        });
+
+        return response()->json(['data' => $this->serializeAttendance($attendance)], $attendance->wasRecentlyCreated ? 201 : 200);
+    }
+
+    /** @return array<string, mixed> */
+    private function serializeAttendance(LessonAttendance $a): array
+    {
+        return [
+            'id' => (int) $a->id,
+            'booking_id' => (int) $a->booking_id,
+            'teacher_id' => (int) $a->teacher_id,
+            'learner_id' => (int) $a->learner_id,
+            'status' => $a->status,
+            'notes' => $a->notes,
+            'marked_by' => (int) $a->marked_by,
+            'marked_at' => $a->marked_at?->toIso8601String(),
+        ];
     }
 
     /** @return array<string, mixed> */
