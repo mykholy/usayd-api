@@ -37,6 +37,14 @@ class GeoCandidateTest(unittest.TestCase):
         admitted = set(money["properties"]["currency"]["enum"])
         scales = {}
         for rule in money["allOf"]:
+            self.assertEqual({"if", "then"}, set(rule))
+            self.assertEqual({"properties", "required"}, set(rule["if"]))
+            self.assertEqual({"currency"}, set(rule["if"]["properties"]))
+            self.assertEqual(["currency"], rule["if"]["required"])
+            self.assertEqual({"enum"}, set(rule["if"]["properties"]["currency"]))
+            self.assertEqual({"properties"}, set(rule["then"]))
+            self.assertEqual({"fraction_digits"}, set(rule["then"]["properties"]))
+            self.assertEqual({"const"}, set(rule["then"]["properties"]["fraction_digits"]))
             scale = rule["then"]["properties"]["fraction_digits"]["const"]
             for code in rule["if"]["properties"]["currency"]["enum"]:
                 self.assertNotIn(code, scales, f"Duplicate currency rule: {code}")
