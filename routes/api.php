@@ -56,6 +56,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/booking/available-slots', [BookingController::class, 'availableSlots'])->name('api.v1.booking.available-slots');
         Route::get('/bookings', [BookingController::class, 'index'])->name('api.v1.bookings.index');
         Route::post('/bookings', [BookingController::class, 'store'])->middleware('idempotent')->name('api.v1.bookings.store');
+        Route::post('/bookings/{bookingId}/cancel', [BookingController::class, 'cancel'])->middleware('idempotent')->name('api.v1.bookings.cancel');
+        Route::post('/bookings/{bookingId}/reschedule', [BookingController::class, 'reschedule'])->middleware('idempotent')->name('api.v1.bookings.reschedule');
         Route::post('/lessons/{lessonId}/join', [LessonController::class, 'join'])->middleware('idempotent')->name('api.v1.lessons.join');
         Route::get('/lessons/{lessonId}/report', [LessonController::class, 'showReport'])->name('api.v1.lessons.report.show');
         Route::post('/lessons/{lessonId}/report', [LessonController::class, 'saveReport'])->middleware('idempotent')->name('api.v1.lessons.report.save');
