@@ -102,6 +102,7 @@ final class CoreAdaptersAndMigrationsTest extends TestCase
     public function test_core_mvp_migrations_rollback_and_rerun_cleanly(): void
     {
         foreach ([
+            'database/migrations/2026_12_27_000019_allow_rebooking_released_slots.php',
             'database/migrations/2026_12_27_000014_create_lesson_reports_table.php',
             'database/migrations/2026_12_27_000013_create_bookings_table.php',
             'database/migrations/2026_12_27_000012_create_subscriptions_table.php',

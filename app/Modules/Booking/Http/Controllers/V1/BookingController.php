@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Modules\Booking\Http\Controllers\V1;
 
 use App\Exceptions\ApiException;
+use App\Models\AuditEvent;
 use App\Modules\Booking\Application\Actions\ReserveBooking;
 use App\Modules\Booking\Application\DTOs\BookingReservation;
 use App\Modules\Booking\Application\Ports\AvailableSlotReader;
@@ -131,7 +132,7 @@ final class BookingController
             } else {
                 $booking = ResilientTransaction::run(function () use ($slot, $user, $now, $utc): Booking {
                     $locked = AvailabilitySlot::query()->whereKey($slot->id)->lockForUpdate()->firstOrFail();
-                    if ($locked->status !== 'open' || DateTimeImmutable::createFromInterface($locked->starts_at)->setTimezone($utc) <= $now || Booking::query()->where('slot_id', $locked->id)->exists()) {
+                    if ($locked->status !== 'open' || DateTimeImmutable::createFromInterface($locked->starts_at)->setTimezone($utc) <= $now || Booking::query()->where('slot_id', $locked->id)->where('status', '!=', 'cancelled')->exists()) {
                         throw new DomainException('booking_slot_unavailable');
                     }
                     $locked->update(['status' => 'reserved']);
@@ -149,6 +150,140 @@ final class BookingController
         }
 
         return response()->json(['data' => $this->serialize($booking)], 201);
+    }
+
+    public function cancel(Request $request, string $bookingId): JsonResponse
+    {
+        if (! ctype_digit($bookingId)) {
+            throw ApiException::notFound();
+        }
+
+        $v = $request->validate([
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+        $user = $request->user();
+
+        try {
+            $booking = ResilientTransaction::run(function () use ($bookingId, $user, $v): Booking {
+                $booking = Booking::query()->whereKey((int) $bookingId)->lockForUpdate()->first();
+                if ($booking === null) {
+                    throw ApiException::notFound();
+                }
+
+                if (! $user->isAdmin() && (int) $user->id !== (int) $booking->learner_id && (int) $user->id !== (int) $booking->teacher_id) {
+                    throw ApiException::forbidden();
+                }
+
+                if (! in_array($booking->status, ['confirmed', 'pending'], true)) {
+                    throw new DomainException('booking_cannot_be_cancelled');
+                }
+
+                $slot = AvailabilitySlot::query()->whereKey((int) $booking->slot_id)->lockForUpdate()->first();
+                $booking->update(['status' => 'cancelled']);
+                if ($slot !== null && $slot->status === 'reserved') {
+                    $slot->update(['status' => 'open']);
+                }
+
+                AuditEvent::query()->create([
+                    'actor_id' => $user->id,
+                    'subject_type' => 'booking',
+                    'subject_id' => (string) $booking->id,
+                    'action' => 'booking.cancelled',
+                    'purpose' => 'Booking cancelled via API',
+                    'metadata' => ['slot_id' => (int) $booking->slot_id, 'reason' => $v['reason'] ?? null],
+                ]);
+
+                return $booking;
+            });
+        } catch (DomainException $e) {
+            throw ApiException::conflict($e->getMessage());
+        }
+
+        return response()->json(['data' => $this->serialize($booking)]);
+    }
+
+    public function reschedule(Request $request, string $bookingId): JsonResponse
+    {
+        if (! ctype_digit($bookingId)) {
+            throw ApiException::notFound();
+        }
+
+        $v = $request->validate([
+            'slot_id' => ['required', 'integer', 'min:1'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+        $newSlotId = (int) $v['slot_id'];
+        $user = $request->user();
+
+        try {
+            $booking = ResilientTransaction::run(function () use ($bookingId, $newSlotId, $user, $v): Booking {
+                $booking = Booking::query()->whereKey((int) $bookingId)->lockForUpdate()->first();
+                if ($booking === null) {
+                    throw ApiException::notFound();
+                }
+
+                if (! $user->isAdmin() && (int) $user->id !== (int) $booking->learner_id && (int) $user->id !== (int) $booking->teacher_id) {
+                    throw ApiException::forbidden();
+                }
+
+                if (! in_array($booking->status, ['confirmed', 'pending'], true)) {
+                    throw new DomainException('booking_cannot_be_rescheduled');
+                }
+
+                $oldSlotId = (int) $booking->slot_id;
+                if ($newSlotId === $oldSlotId) {
+                    throw new DomainException('booking_same_slot');
+                }
+
+                // Lock slots in deterministic ascending ID order to avoid deadlocks.
+                $ids = [$oldSlotId, $newSlotId];
+                sort($ids);
+                $lockedSlots = AvailabilitySlot::query()->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+
+                $newSlot = $lockedSlots->get($newSlotId);
+                if ($newSlot === null) {
+                    throw ApiException::notFound();
+                }
+
+                $newSlotTaken = Booking::query()
+                    ->where('slot_id', $newSlotId)
+                    ->where('status', '!=', 'cancelled')
+                    ->exists();
+
+                if ($newSlot->status !== 'open' || $newSlotTaken) {
+                    throw new DomainException('booking_slot_unavailable');
+                }
+
+                $oldSlot = $lockedSlots->get($oldSlotId);
+                if ($oldSlot !== null && $oldSlot->status === 'reserved') {
+                    $oldSlot->update(['status' => 'open']);
+                }
+
+                $newSlot->update(['status' => 'reserved']);
+                $booking->update([
+                    'slot_id' => $newSlotId,
+                    'teacher_id' => (int) $newSlot->teacher_id,
+                    'program_id' => $newSlot->program_id ?? $booking->program_id,
+                    'starts_at' => $newSlot->starts_at,
+                    'ends_at' => $newSlot->ends_at,
+                ]);
+
+                AuditEvent::query()->create([
+                    'actor_id' => $user->id,
+                    'subject_type' => 'booking',
+                    'subject_id' => (string) $booking->id,
+                    'action' => 'booking.rescheduled',
+                    'purpose' => 'Booking rescheduled via API',
+                    'metadata' => ['old_slot_id' => $oldSlotId, 'new_slot_id' => $newSlotId, 'reason' => $v['reason'] ?? null],
+                ]);
+
+                return $booking;
+            });
+        } catch (DomainException $e) {
+            throw ApiException::conflict($e->getMessage());
+        }
+
+        return response()->json(['data' => $this->serialize($booking)]);
     }
 
     /** @return array<string, mixed> */

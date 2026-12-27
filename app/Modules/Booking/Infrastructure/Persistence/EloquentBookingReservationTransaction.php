@@ -67,7 +67,7 @@ final class EloquentBookingReservationTransaction implements BookingReservationT
             return false;
         }
 
-        return ! Booking::query()->where('slot_id', $this->lockedSlot->id)->exists();
+        return ! Booking::query()->where('slot_id', $this->lockedSlot->id)->where('status', '!=', 'cancelled')->exists();
     }
 
     public function reserveCredit(BookingReservation $request): bool
