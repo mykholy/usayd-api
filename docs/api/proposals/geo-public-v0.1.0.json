@@ -1,0 +1,591 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Usayd GEO public catalogue contract — review candidate only",
+    "version": "0.1.0-proposal",
+    "description": "NOT APPROVED, NOT IMPLEMENTED. Separate from implemented.openapi.json and published producer artifact. USYD-87, USYD-406, USYD-407."
+  },
+  "paths": {
+    "/api/v1/public/markets": {
+      "get": {
+        "operationId": "get__api_v1_public_markets",
+        "tags": [
+          "Public"
+        ],
+        "summary": "Read published market availability",
+        "description": "Proposal: guest access. Return only explicitly approved and published storefront records in active or paused state; exclude unapproved records even if published, and hide draft/review/testing/retired. Paused checkout always false. No IP, billing inference, private approval or merchant details. Stable ISO country then ID pagination; cursor bound to query and version. No approved and published active or paused records => data [] and next_cursor null. A paused-only catalogue returns approved and published paused rows with checkout_enabled false. A market row is not permission to charge.",
+        "security": [],
+        "x-data-classification": "public",
+        "x-status": "PROPOSED",
+        "x-fr": [
+          "FR-GEO-002",
+          "FR-GEO-003",
+          "FR-GEO-011"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Content-Language": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MarketListResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query, unknown country or invalid cursor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/public/pricing": {
+      "get": {
+        "operationId": "get__api_v1_public_pricing",
+        "tags": [
+          "Public"
+        ],
+        "summary": "Read approved effective country package prices",
+        "description": "Proposal: country required explicitly, independent of locale/timezone. Only published approved effective-dated prices for an approved and published active market and published programs; valid unavailable market => empty result; no draft price or quote. Optional program filter. Locale query retained as explicit legacy proposal; if present must be ar/en and take precedence over Accept-Language, never changes market. Cursor binds country, program and price-book snapshot. No automatic FX conversion; integer minor units and explicit ISO scale. No checkout implication.",
+        "security": [],
+        "x-data-classification": "public",
+        "x-status": "PROPOSED",
+        "x-fr": [
+          "FR-GEO-004",
+          "FR-GEO-005",
+          "FR-GEO-006",
+          "FR-GEO-010"
+        ],
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/AcceptLanguage"
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 512
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 25
+            }
+          },
+          {
+            "name": "country",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{2}$"
+            }
+          },
+          {
+            "name": "program_id",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 128
+            }
+          },
+          {
+            "name": "locale",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ar",
+                "en"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Success",
+            "headers": {
+              "Content-Language": {
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "ar",
+                    "en"
+                  ]
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PriceBookResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid query, unknown country or invalid cursor",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Rate limit",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Internal error",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Problem"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "AcceptLanguage": {
+        "name": "Accept-Language",
+        "in": "header",
+        "required": false,
+        "schema": {
+          "type": "string",
+          "default": "ar"
+        },
+        "description": "Arabic (ar) or English (en), including regional variants."
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "status": {
+            "type": "integer"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "errorCode": {
+            "type": "string"
+          },
+          "traceId": {
+            "type": "string"
+          },
+          "errors": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "invalidParams": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            }
+          },
+          "retryAfter": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "detail",
+          "instance"
+        ]
+      },
+      "Market": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "iso_country": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ]
+          },
+          "default_currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "enum": [
+              "KWD",
+              "BHD",
+              "OMR",
+              "EGP",
+              "SAR",
+              "AED",
+              "QAR",
+              "USD",
+              "EUR",
+              "GBP"
+            ]
+          },
+          "available_locales": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 2,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": [
+                "ar",
+                "en"
+              ]
+            }
+          },
+          "suggested_timezones": {
+            "type": "array",
+            "maxItems": 100,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            }
+          },
+          "checkout_enabled": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "iso_country",
+          "status",
+          "default_currency",
+          "available_locales",
+          "suggested_timezones",
+          "checkout_enabled"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "paused"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "properties": {
+                "checkout_enabled": {
+                  "const": false
+                }
+              }
+            }
+          }
+        ]
+      },
+      "MarketListResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/Market"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      },
+      "CurrencyMoney": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "currency": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "enum": [
+              "KWD",
+              "BHD",
+              "OMR",
+              "EGP",
+              "SAR",
+              "AED",
+              "QAR",
+              "USD",
+              "EUR",
+              "GBP"
+            ]
+          },
+          "fraction_digits": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 3
+          }
+        },
+        "required": [
+          "amount_minor",
+          "currency",
+          "fraction_digits"
+        ],
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "currency": {
+                  "enum": [
+                    "KWD",
+                    "BHD",
+                    "OMR"
+                  ]
+                }
+              },
+              "required": [
+                "currency"
+              ]
+            },
+            "then": {
+              "properties": {
+                "fraction_digits": {
+                  "const": 3
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "currency": {
+                  "enum": [
+                    "EGP",
+                    "SAR",
+                    "AED",
+                    "QAR",
+                    "USD",
+                    "EUR",
+                    "GBP"
+                  ]
+                }
+              },
+              "required": [
+                "currency"
+              ]
+            },
+            "then": {
+              "properties": {
+                "fraction_digits": {
+                  "const": 2
+                }
+              }
+            }
+          }
+        ]
+      },
+      "PriceBookItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "market_iso": {
+            "type": "string",
+            "pattern": "^[A-Z]{2}$"
+          },
+          "program_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "package_id": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128
+          },
+          "price": {
+            "$ref": "#/components/schemas/CurrencyMoney"
+          },
+          "effective_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "version": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "tax_included": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "market_iso",
+          "program_id",
+          "package_id",
+          "price",
+          "effective_from",
+          "version",
+          "tax_included"
+        ]
+      },
+      "PriceBookResponse": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "data": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "#/components/schemas/PriceBookItem"
+            }
+          },
+          "next_cursor": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 512,
+            "minLength": 1
+          }
+        },
+        "required": [
+          "data",
+          "next_cursor"
+        ]
+      }
+    }
+  }
+}
