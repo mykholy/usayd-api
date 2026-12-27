@@ -47,6 +47,14 @@ final class EloquentBookingReader implements BookingReader, LessonBookingAccess
         ];
     }
 
+    public function markCompleted(int $bookingId): void
+    {
+        Booking::query()
+            ->whereKey($bookingId)
+            ->where('status', '!=', 'cancelled')
+            ->update(['status' => 'completed']);
+    }
+
     /** @return list<BookingRead> */
     private function queryByColumn(string $column, int $accountId, DateTimeImmutable $from, DateTimeImmutable $to, int $limit): array
     {

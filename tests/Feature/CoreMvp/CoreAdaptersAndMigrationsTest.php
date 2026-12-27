@@ -102,6 +102,7 @@ final class CoreAdaptersAndMigrationsTest extends TestCase
     public function test_core_mvp_migrations_rollback_and_rerun_cleanly(): void
     {
         foreach ([
+            'database/migrations/2026_12_27_000020_create_lesson_attendances_table.php',
             'database/migrations/2026_12_27_000019_allow_rebooking_released_slots.php',
             'database/migrations/2026_12_27_000014_create_lesson_reports_table.php',
             'database/migrations/2026_12_27_000013_create_bookings_table.php',
@@ -111,8 +112,8 @@ final class CoreAdaptersAndMigrationsTest extends TestCase
         ] as $path) {
             Artisan::call('migrate:rollback', ['--path' => $path, '--force' => true]);
         }
-        $this->assertFalse(Schema::hasTable('lesson_reports') || Schema::hasTable('bookings') || Schema::hasTable('subscriptions') || Schema::hasTable('availability_slots') || Schema::hasTable('teacher_profiles'));
+        $this->assertFalse(Schema::hasTable('lesson_attendances') || Schema::hasTable('lesson_reports') || Schema::hasTable('bookings') || Schema::hasTable('subscriptions') || Schema::hasTable('availability_slots') || Schema::hasTable('teacher_profiles'));
         Artisan::call('migrate', ['--force' => true]);
-        $this->assertTrue(Schema::hasTable('teacher_profiles') && Schema::hasTable('availability_slots') && Schema::hasTable('subscriptions') && Schema::hasTable('bookings') && Schema::hasTable('lesson_reports'));
+        $this->assertTrue(Schema::hasTable('teacher_profiles') && Schema::hasTable('availability_slots') && Schema::hasTable('subscriptions') && Schema::hasTable('bookings') && Schema::hasTable('lesson_reports') && Schema::hasTable('lesson_attendances'));
     }
 }
