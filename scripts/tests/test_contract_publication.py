@@ -195,7 +195,7 @@ class ConsumerArtifactTest(unittest.TestCase):
         self.assertEqual(operations["health"], ("GET", "/api/v1/health"))
 
     def test_wrong_external_pin_rejected(self):
-        for pins in ({"expected_commit": "b"*40}, {"expected_version": "0.9.0"},
+        for pins in ({"expected_commit": "b"*40}, {"expected_version": "999.0.0"},
                      {"expected_sha256": "0"*64}):
             with self.subTest(pins=pins), self.assertRaises(ValueError):
                 self.verify(**pins)
