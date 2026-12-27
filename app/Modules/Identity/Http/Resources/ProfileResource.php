@@ -20,7 +20,9 @@ final class ProfileResource extends JsonResource
             'locale' => in_array($user->locale, ['ar', 'en'], true) ? $user->locale : 'ar',
             'timezone' => (string) ($user->timezone ?? config('identity.registration_timezone')),
             'roles' => [(string) ($user->role ?? 'learner')],
-            'verification_status' => $user->status === 'active' ? 'verified' : ((string) ($user->status ?? 'pending')),
+            'verification_status' => $user->status === 'active'
+                ? ($user->email_verified_at !== null ? 'verified' : 'pending')
+                : ((string) ($user->status ?? 'pending')),
         ];
     }
 }
