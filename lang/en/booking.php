@@ -11,6 +11,8 @@ return [
         'booking_cannot_be_cancelled' => 'This booking can no longer be cancelled.',
         'booking_cannot_be_rescheduled' => 'This booking can no longer be rescheduled.',
         'booking_already_started' => 'Bookings that have already started cannot be modified.',
+        'booking_cancellation_cutoff' => 'This booking is within the cancellation cutoff window and can no longer be cancelled.',
+        'booking_reschedule_cutoff' => 'This booking is within the reschedule cutoff window and can no longer be rescheduled.',
         'booking_same_slot' => 'Please choose a different slot to reschedule this booking.',
         'availability_slot_overlap' => 'This availability slot overlaps with an existing slot.',
         'availability_slot_booked' => 'This availability slot has an active booking and cannot be deleted.',
