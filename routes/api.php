@@ -41,9 +41,13 @@ Route::prefix('v1')->group(function () {
 
     // Authentication and Token Lifecycle
     Route::prefix('auth')->group(function () {
-        Route::post('/register', [AuthController::class, 'register'])->name('api.v1.auth.register');
+        Route::post('/register', [AuthController::class, 'register'])
+            ->middleware('throttle:auth-register')
+            ->name('api.v1.auth.register');
         Route::post('/login', [AuthController::class, 'login'])->name('api.v1.auth.login');
-        Route::post('/refresh', [AuthController::class, 'refresh'])->name('api.v1.auth.refresh');
+        Route::post('/refresh', [AuthController::class, 'refresh'])
+            ->middleware('throttle:auth-refresh')
+            ->name('api.v1.auth.refresh');
 
         Route::middleware(['auth:sanctum', 'ability:access-api', 'account.active'])->group(function () {
             Route::get('/me', [AuthController::class, 'me'])->name('api.v1.auth.me');

@@ -41,4 +41,8 @@ return [
         'title' => 'Service Unavailable',
         'detail' => 'The service is temporarily unavailable. Please retry later.',
     ],
+    'CSRF_TOKEN_MISMATCH' => [
+        'title' => 'CSRF Token Mismatch',
+        'detail' => 'The CSRF token is missing or expired. Please refresh your session and try again.',
+    ],
 ];
