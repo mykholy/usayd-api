@@ -2,6 +2,7 @@
 
 use App\Http\Middleware\AssignTraceId;
 use App\Http\Middleware\AttachReleaseRevision;
+use App\Http\Middleware\AttachSecurityHeaders;
 use App\Http\Middleware\CheckFeatureFlag;
 use App\Http\Middleware\EnforceIdempotency;
 use App\Http\Middleware\EnsureActiveAccount;
@@ -13,6 +14,7 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Routing\Middleware\SubstituteBindings;
 use Laravel\Sanctum\Http\Middleware\CheckAbilities;
 use Laravel\Sanctum\Http\Middleware\CheckForAnyAbility;
 use Laravel\Sanctum\Http\Middleware\EnsureFrontendRequestsAreStateful;
@@ -30,6 +32,9 @@ return Application::configure(basePath: dirname(__DIR__))
             SetApiLocale::class,
             EnsureFrontendRequestsAreStateful::class,
         ]);
+        $middleware->prepend([
+            AttachSecurityHeaders::class,
+        ]);
         $middleware->append([
             AssignTraceId::class,
             AttachReleaseRevision::class,
@@ -43,6 +48,19 @@ return Application::configure(basePath: dirname(__DIR__))
             'require.reason' => RequireReasonMetadata::class,
             'feature' => CheckFeatureFlag::class,
         ]);
+        // Enforce auth/authz invariants before route-model binding (prevents 404 existence oracle).
+        foreach ([
+            CheckAbilities::class,
+            CheckForAnyAbility::class,
+            EnsureActiveAccount::class,
+            EnsureRole::class,
+            RequireReasonMetadata::class,
+        ] as $authzMiddleware) {
+            $middleware->prependToPriorityList(
+                before: SubstituteBindings::class,
+                prepend: $authzMiddleware,
+            );
+        }
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(
