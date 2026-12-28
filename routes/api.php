@@ -15,6 +15,7 @@ use App\Modules\Classroom\Http\Controllers\V1\LessonController;
 use App\Modules\Identity\Http\Controllers\V1\RegionalPreferencesController;
 use App\Modules\Identity\Http\Controllers\V1\TimezoneController;
 use App\Modules\Payments\Http\Controllers\V1\CheckoutWebhookController;
+use App\Modules\Payments\Http\Controllers\V1\PaymentReadController;
 use App\Modules\Payments\Http\Controllers\V1\SubscriptionQuoteController;
 use App\Platform\Observability\Http\Middleware\AuthorizeQueueMetrics;
 use Illuminate\Http\Request;
@@ -89,6 +90,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/me/checkout', [CheckoutWebhookController::class, 'checkout'])->middleware('idempotent')->name('api.v1.me.checkout');
         Route::post('/payments/checkout', [CheckoutWebhookController::class, 'checkout'])->middleware('idempotent')->name('api.v1.payments.checkout');
         Route::get('/payments/{paymentId}', [CheckoutWebhookController::class, 'showPayment'])->name('api.v1.payments.show');
+        Route::get('/me/payments', [PaymentReadController::class, 'index'])->name('api.v1.me.payments.index');
+        Route::get('/payments/{paymentId}/receipt', [PaymentReadController::class, 'receipt'])->name('api.v1.payments.receipt');
+        Route::get('/subscriptions/{subscriptionId}/credit-history', [PaymentReadController::class, 'creditHistory'])->name('api.v1.subscriptions.credit-history');
         Route::post('/subscriptions/{subscriptionId}/renew', [CheckoutWebhookController::class, 'renew'])->middleware('idempotent')->name('api.v1.subscriptions.renew');
         Route::post('/subscriptions/{subscriptionId}/cancel', [CheckoutWebhookController::class, 'cancel'])->middleware('idempotent')->name('api.v1.subscriptions.cancel');
         Route::post('/subscriptions/{subscriptionId}/refund-request', [CheckoutWebhookController::class, 'refundRequest'])->middleware('idempotent')->name('api.v1.subscriptions.refund-request');

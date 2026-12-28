@@ -19,4 +19,7 @@ return [
     'invalid_quote_amounts' => 'The computed quote amounts are invalid.',
     'payment_plan_unavailable' => 'The requested pricing plan is not available.',
     'payment_not_found' => 'The requested payment transaction was not found.',
+    'subscription_not_found' => 'The requested subscription was not found.',
+    'receipt_unavailable' => 'A receipt is only available for succeeded payments.',
+    'receipt_tax_note' => 'Sandbox payment receipt. Commercial tax handling is pending owner and legal approval.',
 ];
