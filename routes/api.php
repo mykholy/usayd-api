@@ -75,10 +75,15 @@ Route::prefix('v1')->group(function () {
         Route::put('/teachers/me/availability', [TeacherAvailabilityController::class, 'replaceOrAdd'])->middleware('idempotent')->name('api.v1.teachers.me.availability');
         Route::delete('/teacher/availability/{slotId}', [TeacherAvailabilityController::class, 'destroy'])->name('api.v1.teacher.availability.destroy');
         Route::post('/lessons/{lessonId}/join', [LessonController::class, 'join'])->name('api.v1.lessons.join');
+        Route::post('/lessons/{lessonId}/leave', [LessonController::class, 'leave'])->name('api.v1.lessons.leave');
+        Route::get('/lessons/{lessonId}/participants', [LessonController::class, 'participants'])->name('api.v1.lessons.participants');
         Route::get('/lessons/{lessonId}/attendance', [LessonController::class, 'showAttendance'])->name('api.v1.lessons.attendance.show');
         Route::post('/lessons/{lessonId}/attendance', [LessonController::class, 'recordAttendance'])->middleware('idempotent')->name('api.v1.lessons.attendance.record');
         Route::get('/lessons/{lessonId}/report', [LessonController::class, 'showReport'])->name('api.v1.lessons.report.show');
         Route::post('/lessons/{lessonId}/report', [LessonController::class, 'saveReport'])->middleware('idempotent')->name('api.v1.lessons.report.save');
+        Route::put('/lessons/{lessonId}/report-draft', [LessonController::class, 'saveReportDraft'])->middleware('idempotent')->name('api.v1.lessons.report-draft');
+        Route::get('/me/progress', [LessonController::class, 'myProgress'])->name('api.v1.me.progress');
+        Route::get('/learners/{learnerId}/progress', [LessonController::class, 'learnerProgress'])->name('api.v1.learners.progress');
         Route::get('/subscriptions', [SubscriptionQuoteController::class, 'index'])->name('api.v1.subscriptions.index');
         Route::post('/me/checkout-quotes', [SubscriptionQuoteController::class, 'quote'])->middleware('idempotent')->name('api.v1.me.checkout-quotes');
         Route::post('/me/checkout', [CheckoutWebhookController::class, 'checkout'])->middleware('idempotent')->name('api.v1.me.checkout');
