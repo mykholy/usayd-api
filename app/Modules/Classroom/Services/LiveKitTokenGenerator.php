@@ -15,7 +15,7 @@ final class LiveKitTokenGenerator
     /**
      * Mint a pure-PHP HS256 LiveKit access token with recording unconditionally disabled.
      *
-     * @return array{url: string, room: string, token: string, role: string, recording_enabled: bool}|null
+     * @return array{provider: string, url: string, room: string, token: string, role: string, participant_identity: string, expires_at: string, recording_enabled: bool}|null
      */
     public function createJoinPayload(int $bookingId, int $userId, string $role): ?array
     {
@@ -25,16 +25,19 @@ final class LiveKitTokenGenerator
             return null;
         }
 
-        $ttl = max(60, min(14400, (int) config('livekit.token_ttl_seconds', 3600)));
+        // Enforce a short-lived TTL (60s..3600s); never mint indefinite tokens.
+        $ttl = max(60, min(3600, (int) config('livekit.token_ttl_seconds', 1800)));
         $now = time();
+        $expiresAt = $now + $ttl;
         $room = "usayd-lesson-{$bookingId}";
+        $identity = (string) $userId;
 
         $header = $this->base64UrlEncode((string) json_encode(['alg' => 'HS256', 'typ' => 'JWT'], JSON_THROW_ON_ERROR));
         $claims = $this->base64UrlEncode((string) json_encode([
             'iss' => $apiKey,
-            'sub' => (string) $userId,
+            'sub' => $identity,
             'nbf' => $now - 5,
-            'exp' => $now + $ttl,
+            'exp' => $expiresAt,
             'metadata' => (string) json_encode(['role' => $role], JSON_THROW_ON_ERROR),
             'video' => [
                 'roomJoin' => true,
@@ -42,6 +45,7 @@ final class LiveKitTokenGenerator
                 'canPublish' => true,
                 'canSubscribe' => true,
                 'canPublishData' => true,
+                // Recording is unconditionally OFF until safeguarding/legal sign-off.
                 'roomRecord' => false,
             ],
         ], JSON_THROW_ON_ERROR));
@@ -49,10 +53,13 @@ final class LiveKitTokenGenerator
         $signature = $this->base64UrlEncode(hash_hmac('sha256', "{$header}.{$claims}", $apiSecret, true));
 
         return [
+            'provider' => 'livekit',
             'url' => (string) config('livekit.url', ''),
             'room' => $room,
             'token' => "{$header}.{$claims}.{$signature}",
             'role' => $role,
+            'participant_identity' => $identity,
+            'expires_at' => gmdate('Y-m-d\TH:i:s\Z', $expiresAt),
             'recording_enabled' => false,
         ];
     }
