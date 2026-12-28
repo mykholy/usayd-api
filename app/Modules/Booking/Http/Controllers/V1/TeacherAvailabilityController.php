@@ -55,6 +55,7 @@ final class TeacherAvailabilityController
         $page = (int) ($v['page'] ?? 1);
         $perPage = (int) ($v['per_page'] ?? 20);
         $timezone = isset($v['timezone']) ? (string) $v['timezone'] : null;
+        $displayTz = $timezone !== null ? $this->resolveDisplayTimezone($timezone) : null;
 
         $query = AvailabilitySlot::query()->where('teacher_id', $teacherId);
         if (isset($v['from'])) {
@@ -68,7 +69,7 @@ final class TeacherAvailabilityController
         $items = $query->orderBy('starts_at')->orderBy('id')->forPage($page, $perPage)->get();
 
         return response()->json([
-            'data' => $items->map(fn (AvailabilitySlot $s): array => $this->serialize($s))->values()->all(),
+            'data' => $items->map(fn (AvailabilitySlot $s): array => $this->serialize($s, $displayTz))->values()->all(),
             'meta' => [
                 'total' => $total,
                 'per_page' => $perPage,
@@ -397,18 +398,39 @@ final class TeacherAvailabilityController
         );
     }
 
+    private function resolveDisplayTimezone(string $timezone): DateTimeZone
+    {
+        try {
+            return DstSafeTimeParser::assertValidTimezone($timezone);
+        } catch (InvalidArgumentException) {
+            $message = __('booking.errors.booking_invalid_timezone');
+
+            throw new ApiException(422, 'VALIDATION_FAILED', $message, null, ['timezone' => [$message]], ['reason' => 'booking_invalid_timezone']);
+        }
+    }
+
     /** @return array<string, mixed> */
-    private function serialize(AvailabilitySlot $s): array
+    private function serialize(AvailabilitySlot $s, ?DateTimeZone $displayTz = null): array
     {
         $utc = new DateTimeZone('UTC');
+        $startsAt = DateTimeImmutable::createFromInterface($s->starts_at)->setTimezone($utc);
+        $endsAt = DateTimeImmutable::createFromInterface($s->ends_at)->setTimezone($utc);
 
-        return [
+        $data = [
             'id' => (int) $s->id,
             'teacher_id' => (int) $s->teacher_id,
             'program_id' => $s->program_id,
-            'starts_at' => DateTimeImmutable::createFromInterface($s->starts_at)->setTimezone($utc)->format(DATE_ATOM),
-            'ends_at' => DateTimeImmutable::createFromInterface($s->ends_at)->setTimezone($utc)->format(DATE_ATOM),
+            'starts_at' => $startsAt->format(DATE_ATOM),
+            'ends_at' => $endsAt->format(DATE_ATOM),
             'status' => $s->status,
         ];
+
+        if ($displayTz !== null) {
+            $data['display_timezone'] = $displayTz->getName();
+            $data['starts_at_local'] = $startsAt->setTimezone($displayTz)->format(DATE_ATOM);
+            $data['ends_at_local'] = $endsAt->setTimezone($displayTz)->format(DATE_ATOM);
+        }
+
+        return $data;
     }
 }
