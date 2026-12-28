@@ -58,16 +58,20 @@ final class BookingController
 
         $limit = (int) ($v['limit'] ?? 20);
         $user = $request->user();
+        $displayTz = $timezone !== null ? DstSafeTimeParser::assertValidTimezone($timezone) : null;
 
         if ($user->isLearner() && isset($v['program_id'], $v['teacher_id']) && $from >= $now) {
             try {
                 $slots = (new FindAvailableSlots($reader, $maxSeconds, 50))
                     ->execute((int) $user->id, 'learner', (string) $v['program_id'], (string) $v['teacher_id'], new SlotInterval($from, $to), $limit, $now);
 
-                return response()->json(['data' => array_map(fn ($s): array => [
-                    'id' => (int) $s->id, 'teacher_id' => (int) $s->teacherId, 'program_id' => (int) $s->programId,
-                    'starts_at' => $s->interval->startsAt->format(DATE_ATOM), 'ends_at' => $s->interval->endsAt->format(DATE_ATOM), 'status' => 'open',
-                ], $slots)]);
+                return response()->json(['data' => array_map(
+                    fn ($s): array => $this->withLocalTimes([
+                        'id' => (int) $s->id, 'teacher_id' => (int) $s->teacherId, 'program_id' => (int) $s->programId,
+                        'starts_at' => $s->interval->startsAt->format(DATE_ATOM), 'ends_at' => $s->interval->endsAt->format(DATE_ATOM), 'status' => 'open',
+                    ], $s->interval->startsAt, $s->interval->endsAt, $displayTz),
+                    $slots,
+                )]);
             } catch (InvalidArgumentException) {
                 throw ApiException::validation();
             }
@@ -102,18 +106,28 @@ final class BookingController
 
         $rows = $baseQuery->orderBy('starts_at')->orderBy('id')->limit($limit)->get();
 
-        return response()->json(['data' => $rows->map(fn (AvailabilitySlot $s): array => [
-            'id' => (int) $s->id, 'teacher_id' => (int) $s->teacher_id, 'program_id' => $s->program_id,
-            'starts_at' => DateTimeImmutable::createFromInterface($s->starts_at)->setTimezone($utc)->format(DATE_ATOM),
-            'ends_at' => DateTimeImmutable::createFromInterface($s->ends_at)->setTimezone($utc)->format(DATE_ATOM),
-            'status' => $s->status,
-        ])->values()->all()]);
+        return response()->json(['data' => $rows->map(function (AvailabilitySlot $s) use ($utc, $displayTz): array {
+            $startsAt = DateTimeImmutable::createFromInterface($s->starts_at)->setTimezone($utc);
+            $endsAt = DateTimeImmutable::createFromInterface($s->ends_at)->setTimezone($utc);
+
+            return $this->withLocalTimes([
+                'id' => (int) $s->id, 'teacher_id' => (int) $s->teacher_id, 'program_id' => $s->program_id,
+                'starts_at' => $startsAt->format(DATE_ATOM),
+                'ends_at' => $endsAt->format(DATE_ATOM),
+                'status' => $s->status,
+            ], $startsAt, $endsAt, $displayTz);
+        })->values()->all()]);
     }
 
     public function index(Request $request): JsonResponse
     {
         $v = $request->validate([
             'status' => ['nullable', 'string', 'in:pending,confirmed,completed,cancelled'],
+            'teacher_id' => ['nullable', 'integer', 'min:1'],
+            'program_id' => ['nullable', 'integer', 'min:1'],
+            'scope' => ['nullable', 'string', 'in:upcoming,past'],
+            'sort' => ['nullable', 'string', 'in:asc,desc'],
+            'timezone' => ['nullable', 'string', 'max:64'],
             'from' => ['nullable', 'string'],
             'to' => ['nullable', 'string'],
             'page' => ['nullable', 'integer', 'min:1'],
@@ -122,6 +136,11 @@ final class BookingController
         $page = (int) ($v['page'] ?? 1);
         $perPage = (int) ($v['per_page'] ?? 20);
         $user = $request->user();
+        $utc = new DateTimeZone('UTC');
+        $nowStr = (new DateTimeImmutable('now', $utc))->format('Y-m-d H:i:s');
+        $timezone = isset($v['timezone']) ? (string) $v['timezone'] : null;
+        $displayTz = $timezone !== null ? $this->resolveDisplayTimezone($timezone) : null;
+        $sortDir = (string) ($v['sort'] ?? 'asc');
 
         $query = Booking::query()
             ->when($user->isLearner(), fn ($q) => $q->where('learner_id', $user->id))
@@ -131,18 +150,27 @@ final class BookingController
         if (isset($v['status'])) {
             $query->where('status', (string) $v['status']);
         }
+        if (isset($v['teacher_id'])) {
+            $query->where('teacher_id', (int) $v['teacher_id']);
+        }
+        if (isset($v['program_id'])) {
+            $query->where('program_id', (int) $v['program_id']);
+        }
+        if (isset($v['scope'])) {
+            $query->where('ends_at', $v['scope'] === 'upcoming' ? '>' : '<=', $nowStr);
+        }
         if (isset($v['from'])) {
-            $query->where('ends_at', '>', $this->parseDateInput((string) $v['from'], null, 'from')->format('Y-m-d H:i:s'));
+            $query->where('ends_at', '>', $this->parseDateInput((string) $v['from'], $timezone, 'from')->format('Y-m-d H:i:s'));
         }
         if (isset($v['to'])) {
-            $query->where('starts_at', '<', $this->parseDateInput((string) $v['to'], null, 'to')->format('Y-m-d H:i:s'));
+            $query->where('starts_at', '<', $this->parseDateInput((string) $v['to'], $timezone, 'to')->format('Y-m-d H:i:s'));
         }
 
         $total = (clone $query)->count();
-        $items = $query->orderBy('starts_at')->orderBy('id')->forPage($page, $perPage)->get();
+        $items = $query->orderBy('starts_at', $sortDir)->orderBy('id', $sortDir)->forPage($page, $perPage)->get();
 
         return response()->json([
-            'data' => $items->map(fn (Booking $b): array => $this->serialize($b))->values()->all(),
+            'data' => $items->map(fn (Booking $b): array => $this->serialize($b, $displayTz))->values()->all(),
             'meta' => ['total' => $total, 'per_page' => $perPage, 'current_page' => $page, 'last_page' => max(1, (int) ceil($total / $perPage))],
         ]);
     }
@@ -274,8 +302,15 @@ final class BookingController
                 }
 
                 $startsAt = DateTimeImmutable::createFromInterface($booking->starts_at)->setTimezone($utc);
-                if (! $user->isAdmin() && $startsAt <= $now) {
-                    throw new DomainException('booking_already_started');
+                if (! $user->isAdmin()) {
+                    if ($startsAt <= $now) {
+                        throw new DomainException('booking_already_started');
+                    }
+
+                    $cutoffMinutes = (int) config('booking.cancellation_cutoff_minutes', 0);
+                    if ($cutoffMinutes > 0 && $startsAt->getTimestamp() - $now->getTimestamp() < $cutoffMinutes * 60) {
+                        throw new DomainException('booking_cancellation_cutoff');
+                    }
                 }
 
                 $slot = AvailabilitySlot::query()->whereKey((int) $booking->slot_id)->lockForUpdate()->first();
@@ -290,6 +325,10 @@ final class BookingController
                     $creditRestored = $credits->lockAndRestoreOneCredit((int) $booking->subscription_id, (int) $booking->learner_id);
                 }
 
+                $cancelledByRole = $user->isAdmin()
+                    ? 'admin'
+                    : ((int) $user->id === (int) $booking->teacher_id ? 'teacher' : 'learner');
+
                 AuditEvent::query()->create([
                     'actor_id' => $user->id,
                     'subject_type' => 'booking',
@@ -300,6 +339,7 @@ final class BookingController
                         'slot_id' => (int) $booking->slot_id,
                         'subscription_id' => $booking->subscription_id,
                         'credit_restored' => $creditRestored,
+                        'cancelled_by_role' => $cancelledByRole,
                         'previous_status' => $previousStatus,
                         'reason' => $v['reason'] ?? null,
                     ],
@@ -346,8 +386,15 @@ final class BookingController
                 }
 
                 $currentStart = DateTimeImmutable::createFromInterface($booking->starts_at)->setTimezone($utc);
-                if (! $user->isAdmin() && $currentStart <= $now) {
-                    throw new DomainException('booking_already_started');
+                if (! $user->isAdmin()) {
+                    if ($currentStart <= $now) {
+                        throw new DomainException('booking_already_started');
+                    }
+
+                    $cutoffMinutes = (int) config('booking.reschedule_cutoff_minutes', 0);
+                    if ($cutoffMinutes > 0 && $currentStart->getTimestamp() - $now->getTimestamp() < $cutoffMinutes * 60) {
+                        throw new DomainException('booking_reschedule_cutoff');
+                    }
                 }
 
                 $oldSlotId = (int) $booking->slot_id;
@@ -492,17 +539,45 @@ final class BookingController
         );
     }
 
+    private function resolveDisplayTimezone(string $timezone): DateTimeZone
+    {
+        try {
+            return DstSafeTimeParser::assertValidTimezone($timezone);
+        } catch (InvalidArgumentException) {
+            $message = __('booking.errors.booking_invalid_timezone');
+
+            throw new ApiException(422, 'VALIDATION_FAILED', $message, null, ['timezone' => [$message]], ['reason' => 'booking_invalid_timezone']);
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     * @return array<string, mixed>
+     */
+    private function withLocalTimes(array $data, DateTimeImmutable $startsAt, DateTimeImmutable $endsAt, ?DateTimeZone $displayTz): array
+    {
+        if ($displayTz !== null) {
+            $data['display_timezone'] = $displayTz->getName();
+            $data['starts_at_local'] = $startsAt->setTimezone($displayTz)->format(DATE_ATOM);
+            $data['ends_at_local'] = $endsAt->setTimezone($displayTz)->format(DATE_ATOM);
+        }
+
+        return $data;
+    }
+
     /** @return array<string, mixed> */
-    private function serialize(Booking $b): array
+    private function serialize(Booking $b, ?DateTimeZone $displayTz = null): array
     {
         $utc = new DateTimeZone('UTC');
+        $startsAt = DateTimeImmutable::createFromInterface($b->starts_at)->setTimezone($utc);
+        $endsAt = DateTimeImmutable::createFromInterface($b->ends_at)->setTimezone($utc);
 
-        return [
+        return $this->withLocalTimes([
             'id' => (int) $b->id, 'learner_id' => (int) $b->learner_id, 'teacher_id' => (int) $b->teacher_id,
             'slot_id' => (int) $b->slot_id, 'program_id' => $b->program_id, 'subscription_id' => $b->subscription_id,
-            'starts_at' => DateTimeImmutable::createFromInterface($b->starts_at)->setTimezone($utc)->format(DATE_ATOM),
-            'ends_at' => DateTimeImmutable::createFromInterface($b->ends_at)->setTimezone($utc)->format(DATE_ATOM),
+            'starts_at' => $startsAt->format(DATE_ATOM),
+            'ends_at' => $endsAt->format(DATE_ATOM),
             'status' => $b->status, 'meeting_url' => $b->meeting_url,
-        ];
+        ], $startsAt, $endsAt, $displayTz);
     }
 }

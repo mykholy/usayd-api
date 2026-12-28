@@ -11,6 +11,8 @@ return [
         'booking_cannot_be_cancelled' => 'لا يمكن إلغاء هذا الحجز في حالته الحالية.',
         'booking_cannot_be_rescheduled' => 'لا يمكن إعادة جدولة هذا الحجز في حالته الحالية.',
         'booking_already_started' => 'لا يمكن تعديل الحجوزات التي بدأت بالفعل.',
+        'booking_cancellation_cutoff' => 'لا يمكن إلغاء هذا الحجز لتجاوز المهلة المسموح بها قبل بدء الحصة.',
+        'booking_reschedule_cutoff' => 'لا يمكن إعادة جدولة هذا الحجز لتجاوز المهلة المسموح بها قبل بدء الحصة.',
         'booking_same_slot' => 'يرجى اختيار موعد مختلف لإعادة جدولة الحجز.',
         'availability_slot_overlap' => 'يتعارض هذا الموعد مع موعد توافر آخر موجود مسبقاً.',
         'availability_slot_booked' => 'لا يمكن حذف هذا الموعد لوجود حجز نشط مرتبط به.',
