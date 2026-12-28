@@ -16,6 +16,10 @@ final class PaymentTransaction extends Model
         'idempotency_key', 'refund_status', 'metadata',
     ];
 
+    protected $hidden = [
+        'idempotency_key',
+    ];
+
     protected function casts(): array
     {
         return [
