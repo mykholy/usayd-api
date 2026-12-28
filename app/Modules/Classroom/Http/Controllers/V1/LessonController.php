@@ -9,8 +9,11 @@ use App\Models\AuditEvent;
 use App\Modules\Booking\Contracts\LessonBookingAccess;
 use App\Modules\Classroom\Application\Queries\GetOwnPublishedReport;
 use App\Modules\Classroom\Domain\JoinWindow;
+use App\Modules\Classroom\Http\Requests\RecordAttendanceRequest;
+use App\Modules\Classroom\Http\Requests\SaveLessonReportRequest;
 use App\Modules\Classroom\Infrastructure\Models\LessonAttendance;
 use App\Modules\Classroom\Infrastructure\Models\LessonReport;
+use App\Modules\Classroom\Services\LearnerProgressService;
 use App\Modules\Classroom\Services\LessonSessionService;
 use App\Modules\Classroom\Services\LiveKitTokenGenerator;
 use App\Support\Database\ResilientTransaction;
@@ -217,8 +220,28 @@ final class LessonController
         return response()->json(['data' => $this->serialize($report)]);
     }
 
-    public function saveReport(Request $request, string $lessonId, LessonBookingAccess $bookings): JsonResponse
+    public function saveReport(SaveLessonReportRequest $request, string $lessonId, LessonBookingAccess $bookings): JsonResponse
     {
+        $v = $request->validated();
+
+        return $this->persistReport($request, $lessonId, $bookings, $v, (string) $v['status']);
+    }
+
+    public function saveReportDraft(SaveLessonReportRequest $request, string $lessonId, LessonBookingAccess $bookings): JsonResponse
+    {
+        $v = $request->validated();
+
+        return $this->persistReport($request, $lessonId, $bookings, $v, 'draft');
+    }
+
+    /** @param array<string, mixed> $v */
+    private function persistReport(
+        Request $request,
+        string $lessonId,
+        LessonBookingAccess $bookings,
+        array $v,
+        string $targetStatus,
+    ): JsonResponse {
         $user = $request->user();
         if (! $user->isTeacher() && ! $user->isAdmin()) {
             throw ApiException::forbidden();
@@ -227,16 +250,11 @@ final class LessonController
             throw ApiException::notFound();
         }
 
-        $v = $request->validate([
-            'summary' => ['required', 'string', 'min:1', 'max:5000'],
-            'strengths' => ['nullable', 'string', 'max:2000'],
-            'next_steps' => ['nullable', 'string', 'max:2000'],
-            'homework' => ['nullable', 'string', 'max:2000'],
-            'attendance_status' => ['required', 'string', 'in:present,late,absent,excused'],
-            'status' => ['required', 'string', 'in:draft,published'],
-        ]);
+        $expectedRevision = array_key_exists('expected_revision', $v) && $v['expected_revision'] !== null
+            ? (int) $v['expected_revision']
+            : null;
 
-        $report = ResilientTransaction::run(function () use ($bookings, $lessonId, $user, $v): LessonReport {
+        $report = ResilientTransaction::run(function () use ($bookings, $lessonId, $user, $v, $targetStatus, $expectedRevision): LessonReport {
             $booking = $bookings->findBooking((int) $lessonId, true);
             if ($booking === null) {
                 throw ApiException::notFound();
@@ -247,16 +265,37 @@ final class LessonController
 
             $existing = LessonReport::query()->where('booking_id', $booking['id'])->lockForUpdate()->first();
             if ($existing !== null && $existing->status === 'published' && ! $user->isAdmin()) {
-                throw ApiException::conflict('report_already_published');
+                throw new ApiException(409, 'REPORT_ALREADY_PUBLISHED', __('classroom.report_already_published'));
             }
 
+            $currentRevision = $existing !== null ? (int) $existing->revision : 0;
+            if ($expectedRevision !== null && $currentRevision !== $expectedRevision) {
+                throw new ApiException(
+                    409,
+                    'REPORT_STALE_REVISION',
+                    __('classroom.report_stale_revision'),
+                    null,
+                    [],
+                    ['current_revision' => $currentRevision],
+                );
+            }
+
+            $evaluation = array_key_exists('evaluation', $v)
+                ? $v['evaluation']
+                : $existing?->evaluation_json;
+
             $payload = [
-                'teacher_id' => $booking['teacher_id'], 'learner_id' => $booking['learner_id'],
-                'summary' => $v['summary'], 'strengths' => $v['strengths'] ?? null,
-                'next_steps' => $v['next_steps'] ?? null, 'homework' => $v['homework'] ?? null,
-                'attendance_status' => $v['attendance_status'], 'status' => $v['status'],
-                'revision' => ($existing?->revision ?? 0) + 1,
-                'published_at' => $v['status'] === 'published' ? ($existing?->published_at ?? now()) : null,
+                'teacher_id' => $booking['teacher_id'],
+                'learner_id' => $booking['learner_id'],
+                'summary' => $v['summary'],
+                'strengths' => $v['strengths'] ?? null,
+                'next_steps' => $v['next_steps'] ?? null,
+                'homework' => $v['homework'] ?? null,
+                'attendance_status' => $v['attendance_status'],
+                'evaluation_json' => $evaluation,
+                'status' => $targetStatus,
+                'revision' => $currentRevision + 1,
+                'published_at' => $targetStatus === 'published' ? ($existing?->published_at ?? now()) : null,
             ];
 
             $saved = $existing === null
@@ -264,9 +303,16 @@ final class LessonController
                 : tap($existing)->update($payload);
 
             AuditEvent::query()->create([
-                'actor_id' => $user->id, 'subject_type' => 'lesson_report', 'subject_id' => (string) $saved->id,
-                'action' => $v['status'] === 'published' ? 'lesson_report.published' : 'lesson_report.draft_saved',
-                'purpose' => 'Lesson report saved via API', 'metadata' => ['booking_id' => $booking['id'], 'revision' => $saved->revision],
+                'actor_id' => $user->id,
+                'subject_type' => 'lesson_report',
+                'subject_id' => (string) $saved->id,
+                'action' => $targetStatus === 'published' ? 'lesson_report.published' : 'lesson_report.draft_saved',
+                'purpose' => 'Lesson report saved via API',
+                'metadata' => [
+                    'booking_id' => $booking['id'],
+                    'revision' => $saved->revision,
+                    'has_evaluation' => $evaluation !== null,
+                ],
             ]);
 
             return $saved;
@@ -275,8 +321,12 @@ final class LessonController
         return response()->json(['data' => $this->serialize($report)], $report->wasRecentlyCreated ? 201 : 200);
     }
 
-    public function showAttendance(Request $request, string $lessonId, LessonBookingAccess $bookings, LessonSessionService $sessions): JsonResponse
-    {
+    public function showAttendance(
+        Request $request,
+        string $lessonId,
+        LessonBookingAccess $bookings,
+        LessonSessionService $sessions,
+    ): JsonResponse {
         if (! ctype_digit($lessonId)) {
             throw ApiException::notFound();
         }
@@ -295,23 +345,26 @@ final class LessonController
             throw ApiException::notFound();
         }
 
-        return response()->json(['data' => $this->serializeAttendance($attendance, $sessions->userCoverageSeconds($booking, $booking['learner_id']))]);
+        return response()->json([
+            'data' => $this->serializeAttendance(
+                $attendance,
+                $sessions->userCoverageSeconds($booking, $booking['learner_id']),
+            ),
+        ]);
     }
 
-    public function recordAttendance(Request $request, string $lessonId, LessonBookingAccess $bookings, LessonSessionService $sessions): JsonResponse
-    {
+    public function recordAttendance(
+        RecordAttendanceRequest $request,
+        string $lessonId,
+        LessonBookingAccess $bookings,
+        LessonSessionService $sessions,
+    ): JsonResponse {
         $user = $request->user();
-        if (! $user->isTeacher() && ! $user->isAdmin()) {
-            throw ApiException::forbidden();
-        }
         if (! ctype_digit($lessonId)) {
             throw ApiException::notFound();
         }
 
-        $v = $request->validate([
-            'status' => ['required', 'string', 'in:present,absent,late'],
-            'notes' => ['nullable', 'string', 'max:2000'],
-        ]);
+        $v = $request->validated();
 
         [$attendance, $coverageSeconds] = ResilientTransaction::run(function () use ($bookings, $sessions, $lessonId, $user, $v): array {
             $booking = $bookings->findBooking((int) $lessonId, true);
@@ -353,7 +406,34 @@ final class LessonController
             return [$saved, $sessions->userCoverageSeconds($booking, $booking['learner_id'])];
         });
 
-        return response()->json(['data' => $this->serializeAttendance($attendance, $coverageSeconds)], $attendance->wasRecentlyCreated ? 201 : 200);
+        return response()->json(
+            ['data' => $this->serializeAttendance($attendance, $coverageSeconds)],
+            $attendance->wasRecentlyCreated ? 201 : 200,
+        );
+    }
+
+    public function myProgress(Request $request, LearnerProgressService $progress): JsonResponse
+    {
+        return response()->json(['data' => $progress->forLearner((int) $request->user()->id)]);
+    }
+
+    public function learnerProgress(Request $request, string $learnerId, LearnerProgressService $progress): JsonResponse
+    {
+        if (! ctype_digit($learnerId)) {
+            throw ApiException::notFound();
+        }
+        $targetId = (int) $learnerId;
+        $user = $request->user();
+
+        $allowed = $user->isAdmin()
+            || (int) $user->id === $targetId
+            || ($user->isTeacher() && $progress->teacherAssignedToLearner((int) $user->id, $targetId));
+
+        if (! $allowed) {
+            throw ApiException::forbidden();
+        }
+
+        return response()->json(['data' => $progress->forLearner($targetId)]);
     }
 
     /** @return array<string, mixed> */
@@ -376,9 +456,18 @@ final class LessonController
     private function serialize(LessonReport $r): array
     {
         return [
-            'id' => (int) $r->id, 'booking_id' => (int) $r->booking_id, 'teacher_id' => (int) $r->teacher_id, 'learner_id' => (int) $r->learner_id,
-            'status' => $r->status, 'summary' => $r->summary, 'strengths' => $r->strengths, 'next_steps' => $r->next_steps,
-            'homework' => $r->homework, 'attendance_status' => $r->attendance_status, 'revision' => (int) $r->revision,
+            'id' => (int) $r->id,
+            'booking_id' => (int) $r->booking_id,
+            'teacher_id' => (int) $r->teacher_id,
+            'learner_id' => (int) $r->learner_id,
+            'status' => $r->status,
+            'summary' => $r->summary,
+            'strengths' => $r->strengths,
+            'next_steps' => $r->next_steps,
+            'homework' => $r->homework,
+            'attendance_status' => $r->attendance_status,
+            'evaluation' => $r->evaluation_json,
+            'revision' => (int) $r->revision,
             'published_at' => $r->published_at?->toIso8601String(),
         ];
     }

@@ -81,6 +81,9 @@ Route::prefix('v1')->group(function () {
         Route::post('/lessons/{lessonId}/attendance', [LessonController::class, 'recordAttendance'])->middleware('idempotent')->name('api.v1.lessons.attendance.record');
         Route::get('/lessons/{lessonId}/report', [LessonController::class, 'showReport'])->name('api.v1.lessons.report.show');
         Route::post('/lessons/{lessonId}/report', [LessonController::class, 'saveReport'])->middleware('idempotent')->name('api.v1.lessons.report.save');
+        Route::put('/lessons/{lessonId}/report-draft', [LessonController::class, 'saveReportDraft'])->middleware('idempotent')->name('api.v1.lessons.report-draft');
+        Route::get('/me/progress', [LessonController::class, 'myProgress'])->name('api.v1.me.progress');
+        Route::get('/learners/{learnerId}/progress', [LessonController::class, 'learnerProgress'])->name('api.v1.learners.progress');
         Route::get('/subscriptions', [SubscriptionQuoteController::class, 'index'])->name('api.v1.subscriptions.index');
         Route::post('/me/checkout-quotes', [SubscriptionQuoteController::class, 'quote'])->middleware('idempotent')->name('api.v1.me.checkout-quotes');
         Route::post('/me/checkout', [CheckoutWebhookController::class, 'checkout'])->middleware('idempotent')->name('api.v1.me.checkout');

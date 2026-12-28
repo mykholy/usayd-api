@@ -132,13 +132,23 @@ final class CoreMvpApiTest extends TestCase
         $this->api($l1, 'GET', '/api/v1/subscriptions')->assertOk()->assertJsonPath('meta.total', 1);
         $this->api($l2, 'GET', '/api/v1/subscriptions')->assertOk()->assertJsonPath('meta.total', 0);
 
-        $this->api($l1, 'POST', '/api/v1/me/checkout-quotes', ['plan_code' => 'eg-8', 'market_code' => 'EG', 'discount_minor' => 15000, 'tax_minor' => 5000])
+        $this->api($l1, 'POST', '/api/v1/me/checkout-quotes', ['plan_code' => 'eg-8', 'market_code' => 'EG'])
             ->assertOk()
             ->assertJsonPath('data.subtotal_minor', 100000)
-            ->assertJsonPath('data.discount_minor', 15000)
-            ->assertJsonPath('data.tax_minor', 5000)
-            ->assertJsonPath('data.total_minor', 90000)
+            ->assertJsonPath('data.discount_minor', 0)
+            ->assertJsonPath('data.tax_minor', 0)
+            ->assertJsonPath('data.total_minor', 100000)
             ->assertJsonPath('data.checkout_enabled', false);
+
+        $this->api($l1, 'POST', '/api/v1/me/checkout-quotes', ['plan_code' => 'eg-8', 'market_code' => 'EG', 'discount_minor' => 0, 'tax_minor' => 0])
+            ->assertOk()
+            ->assertJsonPath('data.total_minor', 100000)
+            ->assertJsonPath('data.checkout_enabled', false);
+
+        $this->api($l1, 'POST', '/api/v1/me/checkout-quotes', ['plan_code' => 'eg-8', 'market_code' => 'EG', 'discount_minor' => 15000])
+            ->assertUnprocessable();
+        $this->api($l1, 'POST', '/api/v1/me/checkout-quotes', ['plan_code' => 'eg-8', 'market_code' => 'EG', 'tax_minor' => 5000])
+            ->assertUnprocessable();
 
         $this->api($l1, 'POST', '/api/v1/me/checkout-quotes', ['plan_code' => 'missing'])->assertNotFound();
         $this->api($l1, 'POST', '/api/v1/me/checkout-quotes', ['plan_code' => 'eg-8', 'discount_minor' => 999999])->assertUnprocessable();
