@@ -17,8 +17,16 @@ final class RegisterRequest extends FormRequest
 
     protected function prepareForValidation(): void
     {
+        $updates = [];
         if (is_string($this->input('email'))) {
-            $this->merge(['email' => Str::lower(trim($this->input('email')))]);
+            $updates['email'] = Str::lower(trim($this->input('email')));
+        }
+        if (is_string($this->input('phone'))) {
+            $phone = preg_replace('/[\s\-()]+/', '', trim($this->input('phone'))) ?? '';
+            $updates['phone'] = $phone === '' ? null : $phone;
+        }
+        if ($updates !== []) {
+            $this->merge($updates);
         }
     }
 
@@ -28,7 +36,7 @@ final class RegisterRequest extends FormRequest
             'name' => 'required|string|max:255',
             'email' => 'required|string|email|max:255|unique:users,email',
             'password' => 'required|string|min:8',
-            'phone' => 'nullable|string|max:30',
+            'phone' => ['nullable', 'string', 'max:30', 'regex:/^\+[1-9][0-9]{6,14}$/', 'unique:users,phone'],
             'locale' => 'nullable|string|in:ar,en',
             'device_name' => 'nullable|string|max:64',
         ];
