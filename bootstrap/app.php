@@ -32,10 +32,12 @@ return Application::configure(basePath: dirname(__DIR__))
             SetApiLocale::class,
             EnsureFrontendRequestsAreStateful::class,
         ]);
+        $middleware->prepend([
+            AttachSecurityHeaders::class,
+        ]);
         $middleware->append([
             AssignTraceId::class,
             AttachReleaseRevision::class,
-            AttachSecurityHeaders::class,
         ]);
         $middleware->alias([
             'idempotent' => EnforceIdempotency::class,

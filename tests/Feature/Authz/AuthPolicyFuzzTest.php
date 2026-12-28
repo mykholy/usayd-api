@@ -6,6 +6,7 @@ namespace Tests\Feature\Authz;
 
 use App\Enums\UserRole;
 use App\Models\User;
+use App\Platform\Observability\Http\Middleware\AuthorizeQueueMetrics;
 use App\Services\Auth\TokenService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Routing\Route;
@@ -17,31 +18,55 @@ final class AuthPolicyFuzzTest extends TestCase
     use RefreshDatabase;
 
     /**
+     * Derives protected API routes from docs/api/implemented.openapi.json independently of
+     * live route middleware so dropping auth:sanctum fails the suite instead of shrinking it.
+     *
      * @return list<array{method: string, uri: string, sample_uri: string, middleware: list<string>}>
      */
     private function protectedApiRoutes(): array
     {
-        $routes = [];
+        $spec = json_decode((string) file_get_contents(base_path('docs/api/implemented.openapi.json')), true, 512, JSON_THROW_ON_ERROR);
+
+        $registered = [];
         foreach (RouteFacade::getRoutes() as $route) {
             /** @var Route $route */
             $uri = '/'.ltrim($route->uri(), '/');
             if (! str_starts_with($uri, '/api/') || str_starts_with($uri, '/api/v1/test/')) {
                 continue;
             }
-
-            $middleware = $route->gatherMiddleware();
-            if (! in_array('auth:sanctum', $middleware, true)) {
-                continue;
-            }
-
-            $sampleUri = preg_replace('/\{[^}]+\}/', '1', $uri) ?? $uri;
             foreach ($route->methods() as $method) {
-                if (in_array($method, ['HEAD', 'OPTIONS'], true)) {
+                if (! in_array($method, ['HEAD', 'OPTIONS'], true)) {
+                    $registered[$method.' '.$uri] = $route;
+                }
+            }
+        }
+
+        $routes = [];
+        foreach ($spec['paths'] as $path => $operations) {
+            foreach ($operations as $method => $operation) {
+                $upper = strtoupper($method);
+                $security = $operation['security'] ?? [];
+                if ($security === []) {
                     continue;
                 }
+
+                $key = $upper.' '.$path;
+                $this->assertArrayHasKey($key, $registered, "OpenAPI protected route missing from router: {$key}");
+                $middleware = $registered[$key]->gatherMiddleware();
+
+                // Queue metrics enforces its own operational authorization middleware (AuthorizeQueueMetrics).
+                if ($key === 'GET /api/v1/queue/metrics') {
+                    $this->assertContains(AuthorizeQueueMetrics::class, $middleware);
+
+                    continue;
+                }
+
+                $this->assertContains('auth:sanctum', $middleware, "Protected OpenAPI route dropped auth:sanctum: {$key}");
+
+                $sampleUri = preg_replace('/\{[^}]+\}/', '1', $path) ?? $path;
                 $routes[] = [
-                    'method' => $method,
-                    'uri' => $uri,
+                    'method' => $upper,
+                    'uri' => $path,
                     'sample_uri' => $sampleUri,
                     'middleware' => $middleware,
                 ];
@@ -126,7 +151,8 @@ final class AuthPolicyFuzzTest extends TestCase
 
             foreach ($adminRoutes as $r) {
                 $this->app['auth']->forgetGuards();
-                $response = $this->withToken($token)->json($r['method'], $r['sample_uri'], []);
+                $response = $this->withToken($token)
+                    ->json($r['method'], $r['sample_uri'], [], ['X-Audit-Reason' => 'RBAC negative policy fuzz verification']);
                 $this->assertSame(
                     403,
                     $response->getStatusCode(),
@@ -228,6 +254,18 @@ final class AuthPolicyFuzzTest extends TestCase
             ->assertHeader('X-Content-Type-Options', 'nosniff')
             ->assertHeader('X-Frame-Options', 'DENY');
         $this->assertStringContainsString('no-store', strtolower((string) $me->headers->get('Cache-Control')));
+
+        $preflight = $this->call('OPTIONS', 'https://localhost/api/v1/me', [], [], [], [
+            'HTTP_ORIGIN' => 'http://localhost:3000',
+            'HTTP_ACCESS_CONTROL_REQUEST_METHOD' => 'GET',
+        ]);
+        $preflight->assertStatus(204)
+            ->assertHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains')
+            ->assertHeader('X-Content-Type-Options', 'nosniff')
+            ->assertHeader('X-Frame-Options', 'DENY')
+            ->assertHeader('Referrer-Policy', 'no-referrer')
+            ->assertHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()')
+            ->assertHeader('X-Robots-Tag', 'noindex, nofollow, noarchive');
 
         $this->assertContains('Content-Language', config('cors.exposed_headers'));
         $this->assertContains('Retry-After', config('cors.exposed_headers'));
