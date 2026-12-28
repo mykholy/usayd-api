@@ -9,6 +9,7 @@ use App\Modules\Identity\Application\Actions\LogoutAction;
 use App\Modules\Identity\Application\Actions\RefreshTokenAction;
 use App\Modules\Identity\Application\Actions\RegisterAction;
 use App\Modules\Identity\Http\Requests\LoginRequest;
+use App\Modules\Identity\Http\Requests\LogoutRequest;
 use App\Modules\Identity\Http\Requests\RefreshRequest;
 use App\Modules\Identity\Http\Requests\RegisterRequest;
 use App\Modules\Identity\Http\Resources\AuthenticationResource;
@@ -34,14 +35,14 @@ final class AuthController
         return new AuthenticationResource($action->execute($request->toDto()));
     }
 
-    public function logout(Request $request, LogoutAction $action): JsonResponse
+    public function logout(LogoutRequest $request, LogoutAction $action): JsonResponse
     {
         $user = $request->user();
         $token = $user->currentAccessToken();
 
         $action->execute(
             (int) $user->id,
-            $request->boolean('all_devices'),
+            $request->allDevices(),
             $token instanceof PersonalAccessToken ? (int) $token->id : null,
             $token instanceof PersonalAccessToken ? (string) $token->name : null,
             $request->hasSession(),

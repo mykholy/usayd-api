@@ -9,4 +9,6 @@ interface SessionAuthenticator
     public function establish(int $accountId): void;
 
     public function destroy(): void;
+
+    public function destroyAll(int $accountId): void;
 }
