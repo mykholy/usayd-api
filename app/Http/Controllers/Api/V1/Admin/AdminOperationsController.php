@@ -27,15 +27,60 @@ final class AdminOperationsController extends Controller
 {
     public function users(Request $request): JsonResponse
     {
-        $v = $request->validate(['role' => ['nullable', 'string', Rule::in(UserRole::values())], 'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'min:1', 'max:50']]);
-        $q = User::query()->when(isset($v['role']), fn (Builder $b) => $b->where('role', $v['role']))->orderByDesc('id');
+        $v = $request->validate([
+            'role' => ['nullable', 'string', Rule::in(UserRole::values())],
+            'status' => ['nullable', 'string', Rule::in(['active', 'suspended', 'pending'])],
+            'search' => ['nullable', 'string', 'max:120'],
+            'q' => ['nullable', 'string', 'max:120'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $term = $this->searchTerm($v);
+        $q = User::query()
+            ->when(isset($v['role']), fn (Builder $b) => $b->where('role', $v['role']))
+            ->when(isset($v['status']), fn (Builder $b) => $b->where('status', $v['status']))
+            ->when($term !== null, fn (Builder $b) => $b->where(function (Builder $sub) use ($term): void {
+                $sub->where('name', 'like', $term)->orWhere('email', 'like', $term);
+            }))
+            ->orderByDesc('id');
 
-        return $this->paginate($q, $v, fn (User $u): array => ['id' => (int) $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'status' => $u->status, 'created_at' => $u->created_at?->toIso8601String()]);
+        return $this->paginate($q, $v, fn (User $u): array => [
+            'id' => (int) $u->id,
+            'name' => $u->name,
+            'email' => $u->email,
+            'phone' => $u->phone,
+            'locale' => $u->locale,
+            'country' => $u->country,
+            'timezone' => $u->timezone,
+            'role' => $u->role,
+            'status' => $u->status,
+            'created_at' => $u->created_at?->toIso8601String(),
+        ]);
     }
 
     public function programs(Request $request): JsonResponse
     {
-        return $this->paginate(Program::query()->orderBy('sort_order')->orderBy('id'), $request->all(), fn (Program $p): array => $p->only(['id', 'slug', 'title_ar', 'title_en', 'summary_ar', 'summary_en', 'level', 'audience', 'duration_minutes', 'is_published', 'sort_order']));
+        $v = $request->validate([
+            'is_published' => ['nullable', 'boolean'],
+            'level' => ['nullable', 'string', 'max:64'],
+            'audience' => ['nullable', 'string', 'max:64'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'q' => ['nullable', 'string', 'max:120'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $term = $this->searchTerm($v);
+        $q = Program::query()
+            ->when(array_key_exists('is_published', $v) && $v['is_published'] !== null, fn (Builder $b) => $b->where('is_published', (bool) $v['is_published']))
+            ->when(isset($v['level']), fn (Builder $b) => $b->where('level', $v['level']))
+            ->when(isset($v['audience']), fn (Builder $b) => $b->where('audience', $v['audience']))
+            ->when($term !== null, fn (Builder $b) => $b->where(function (Builder $sub) use ($term): void {
+                $sub->where('slug', 'like', $term)->orWhere('title_ar', 'like', $term)->orWhere('title_en', 'like', $term);
+            }))
+            ->orderBy('sort_order')
+            ->orderBy('id');
+
+        return $this->paginate($q, $v, fn (Program $p): array => $p->only(['id', 'slug', 'title_ar', 'title_en', 'summary_ar', 'summary_en', 'level', 'audience', 'duration_minutes', 'is_published', 'sort_order']));
     }
 
     public function storeProgram(Request $request): JsonResponse
@@ -74,7 +119,26 @@ final class AdminOperationsController extends Controller
 
     public function pricingPlans(Request $request): JsonResponse
     {
-        return $this->paginate(PricingPlan::query()->orderBy('id'), $request->all(), fn (PricingPlan $p): array => $p->toArray());
+        $v = $request->validate([
+            'market_code' => ['nullable', 'string', 'size:2'],
+            'program_id' => ['nullable', 'integer', 'min:1'],
+            'is_active' => ['nullable', 'boolean'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'q' => ['nullable', 'string', 'max:120'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $term = $this->searchTerm($v);
+        $q = PricingPlan::query()
+            ->when(isset($v['market_code']), fn (Builder $b) => $b->where('market_code', strtoupper((string) $v['market_code'])))
+            ->when(isset($v['program_id']), fn (Builder $b) => $b->where('program_id', (int) $v['program_id']))
+            ->when(array_key_exists('is_active', $v) && $v['is_active'] !== null, fn (Builder $b) => $b->where('is_active', (bool) $v['is_active']))
+            ->when($term !== null, fn (Builder $b) => $b->where(function (Builder $sub) use ($term): void {
+                $sub->where('code', 'like', $term)->orWhere('name_ar', 'like', $term)->orWhere('name_en', 'like', $term);
+            }))
+            ->orderBy('id');
+
+        return $this->paginate($q, $v, fn (PricingPlan $p): array => $p->toArray());
     }
 
     public function storePricingPlan(Request $request): JsonResponse
@@ -112,7 +176,22 @@ final class AdminOperationsController extends Controller
 
     public function teachers(Request $request): JsonResponse
     {
-        return $this->paginate(TeacherProfile::query()->orderBy('id'), $request->all(), fn (TeacherProfile $t): array => $t->toArray());
+        $v = $request->validate([
+            'is_published' => ['nullable', 'boolean'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'q' => ['nullable', 'string', 'max:120'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $term = $this->searchTerm($v);
+        $q = TeacherProfile::query()
+            ->when(array_key_exists('is_published', $v) && $v['is_published'] !== null, fn (Builder $b) => $b->where('is_published', (bool) $v['is_published']))
+            ->when($term !== null, fn (Builder $b) => $b->where(function (Builder $sub) use ($term): void {
+                $sub->where('display_name_ar', 'like', $term)->orWhere('display_name_en', 'like', $term);
+            }))
+            ->orderBy('id');
+
+        return $this->paginate($q, $v, fn (TeacherProfile $t): array => $t->toArray());
     }
 
     public function storeTeacher(Request $request): JsonResponse
@@ -149,22 +228,98 @@ final class AdminOperationsController extends Controller
 
     public function bookings(Request $request): JsonResponse
     {
-        return $this->paginate(Booking::query()->orderByDesc('id'), $request->all(), fn (Booking $b): array => $b->toArray());
+        $v = $request->validate([
+            'status' => ['nullable', 'string', 'max:24'],
+            'learner_id' => ['nullable', 'integer', 'min:1'],
+            'teacher_id' => ['nullable', 'integer', 'min:1'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $q = Booking::query()
+            ->when(isset($v['status']), fn (Builder $b) => $b->where('status', $v['status']))
+            ->when(isset($v['learner_id']), fn (Builder $b) => $b->where('learner_id', (int) $v['learner_id']))
+            ->when(isset($v['teacher_id']), fn (Builder $b) => $b->where('teacher_id', (int) $v['teacher_id']))
+            ->when(isset($v['from']), fn (Builder $b) => $b->where('starts_at', '>=', $v['from']))
+            ->when(isset($v['to']), fn (Builder $b) => $b->where('starts_at', '<=', $v['to']))
+            ->orderByDesc('id');
+
+        return $this->paginate($q, $v, fn (Booking $b): array => $b->toArray());
     }
 
     public function subscriptions(Request $request): JsonResponse
     {
-        return $this->paginate(Subscription::query()->orderByDesc('id'), $request->all(), fn (Subscription $s): array => $s->toArray());
+        $v = $request->validate([
+            'status' => ['nullable', 'string', 'max:32'],
+            'learner_id' => ['nullable', 'integer', 'min:1'],
+            'plan_code' => ['nullable', 'string', 'max:64'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $q = Subscription::query()
+            ->when(isset($v['status']), fn (Builder $b) => $b->where('status', $v['status']))
+            ->when(isset($v['learner_id']), fn (Builder $b) => $b->where('learner_id', (int) $v['learner_id']))
+            ->when(isset($v['plan_code']), fn (Builder $b) => $b->where('plan_code', $v['plan_code']))
+            ->orderByDesc('id');
+
+        return $this->paginate($q, $v, fn (Subscription $s): array => $s->toArray());
     }
 
     public function payments(Request $request): JsonResponse
     {
-        return $this->paginate(PaymentTransaction::query()->orderByDesc('id'), $request->all(), fn (PaymentTransaction $t): array => $t->toArray());
+        $v = $request->validate([
+            'status' => ['nullable', 'string', 'max:32'],
+            'refund_status' => ['nullable', 'string', 'max:32'],
+            'user_id' => ['nullable', 'integer', 'min:1'],
+            'provider' => ['nullable', 'string', 'max:64'],
+            'market_code' => ['nullable', 'string', 'size:2'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $q = PaymentTransaction::query()
+            ->when(isset($v['status']), fn (Builder $b) => $b->where('status', $v['status']))
+            ->when(isset($v['refund_status']), fn (Builder $b) => $b->where('refund_status', $v['refund_status']))
+            ->when(isset($v['user_id']), fn (Builder $b) => $b->where('user_id', (int) $v['user_id']))
+            ->when(isset($v['provider']), fn (Builder $b) => $b->where('provider', $v['provider']))
+            ->when(isset($v['market_code']), fn (Builder $b) => $b->where('market_code', strtoupper((string) $v['market_code'])))
+            ->orderByDesc('id');
+
+        return $this->paginate($q, $v, fn (PaymentTransaction $t): array => [
+            'id' => (int) $t->id,
+            'user_id' => (int) $t->user_id,
+            'subscription_id' => $t->subscription_id !== null ? (int) $t->subscription_id : null,
+            'pricing_plan_id' => $t->pricing_plan_id !== null ? (int) $t->pricing_plan_id : null,
+            'market_code' => $t->market_code,
+            'provider' => $t->provider,
+            'status' => $t->status,
+            'amount_minor' => (int) $t->amount_minor,
+            'currency_code' => $t->currency_code,
+            'refund_status' => $t->refund_status,
+            'metadata' => $t->metadata,
+            'created_at' => $t->created_at?->toIso8601String(),
+            'updated_at' => $t->updated_at?->toIso8601String(),
+        ]);
     }
 
     public function reports(Request $request): JsonResponse
     {
-        return $this->paginate(LessonReport::query()->orderByDesc('id'), $request->all(), fn (LessonReport $r): array => $r->toArray());
+        $v = $request->validate([
+            'status' => ['nullable', 'string', 'max:32'],
+            'teacher_id' => ['nullable', 'integer', 'min:1'],
+            'learner_id' => ['nullable', 'integer', 'min:1'],
+            'booking_id' => ['nullable', 'integer', 'min:1'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+        $q = LessonReport::query()
+            ->when(isset($v['status']), fn (Builder $b) => $b->where('status', $v['status']))
+            ->when(isset($v['teacher_id']), fn (Builder $b) => $b->where('teacher_id', (int) $v['teacher_id']))
+            ->when(isset($v['learner_id']), fn (Builder $b) => $b->where('learner_id', (int) $v['learner_id']))
+            ->when(isset($v['booking_id']), fn (Builder $b) => $b->where('booking_id', (int) $v['booking_id']))
+            ->orderByDesc('id');
+
+        return $this->paginate($q, $v, fn (LessonReport $r): array => $r->toArray());
     }
 
     public function auditEvents(Request $request): JsonResponse
@@ -172,15 +327,30 @@ final class AdminOperationsController extends Controller
         $v = $request->validate([
             'action' => ['nullable', 'string', 'max:120'],
             'subject_type' => ['nullable', 'string', 'max:120'],
+            'subject_id' => ['nullable', 'string', 'max:120'],
             'actor_id' => ['nullable', 'integer', 'min:1'],
+            'search' => ['nullable', 'string', 'max:120'],
+            'q' => ['nullable', 'string', 'max:120'],
+            'from' => ['nullable', 'date'],
+            'to' => ['nullable', 'date'],
             'page' => ['nullable', 'integer', 'min:1'],
             'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
         ]);
+        $term = $this->searchTerm($v);
 
         $q = AuditEvent::query()
             ->when(isset($v['action']), fn (Builder $b) => $b->where('action', $v['action']))
             ->when(isset($v['subject_type']), fn (Builder $b) => $b->where('subject_type', $v['subject_type']))
+            ->when(isset($v['subject_id']), fn (Builder $b) => $b->where('subject_id', $v['subject_id']))
             ->when(isset($v['actor_id']), fn (Builder $b) => $b->where('actor_id', (int) $v['actor_id']))
+            ->when(isset($v['from']), fn (Builder $b) => $b->where('created_at', '>=', $v['from']))
+            ->when(isset($v['to']), fn (Builder $b) => $b->where('created_at', '<=', $v['to']))
+            ->when($term !== null, fn (Builder $b) => $b->where(function (Builder $sub) use ($term): void {
+                $sub->where('action', 'like', $term)
+                    ->orWhere('subject_type', 'like', $term)
+                    ->orWhere('subject_id', 'like', $term)
+                    ->orWhere('purpose', 'like', $term);
+            }))
             ->orderByDesc('id');
 
         return $this->paginate($q, $v, fn (AuditEvent $e): array => [
@@ -193,6 +363,19 @@ final class AdminOperationsController extends Controller
             'metadata' => $e->metadata,
             'created_at' => $e->created_at?->toIso8601String(),
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $input
+     */
+    private function searchTerm(array $input): ?string
+    {
+        $raw = trim((string) ($input['search'] ?? $input['q'] ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+
+        return '%'.addcslashes($raw, '%_\\').'%';
     }
 
     /**
