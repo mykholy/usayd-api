@@ -16,6 +16,7 @@ use App\Modules\Booking\Domain\DstSafeTimeParser;
 use App\Modules\Booking\Domain\SlotInterval;
 use App\Modules\Booking\Infrastructure\Models\AvailabilitySlot;
 use App\Modules\Booking\Infrastructure\Models\Booking;
+use App\Modules\Payments\Contracts\SubscriptionCreditPort;
 use App\Support\Database\ResilientTransaction;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -242,7 +243,7 @@ final class BookingController
         return response()->json(['data' => $this->serialize($booking)], 201);
     }
 
-    public function cancel(Request $request, string $bookingId): JsonResponse
+    public function cancel(Request $request, string $bookingId, SubscriptionCreditPort $credits): JsonResponse
     {
         if (! ctype_digit($bookingId)) {
             throw ApiException::notFound();
@@ -256,8 +257,8 @@ final class BookingController
         $now = new DateTimeImmutable('now', $utc);
 
         try {
-            $booking = ResilientTransaction::run(function () use ($bookingId, $user, $v, $now, $utc): Booking {
-                // Consistent lock order: booking -> slot (-> subscription when Payments credit-restore contract lands).
+            $booking = ResilientTransaction::run(function () use ($bookingId, $user, $v, $now, $utc, $credits): Booking {
+                // Consistent lock order: booking -> slot -> subscription.
                 $booking = Booking::query()->whereKey((int) $bookingId)->lockForUpdate()->first();
                 if ($booking === null) {
                     throw ApiException::notFound();
@@ -284,6 +285,11 @@ final class BookingController
                     $slot->update(['status' => 'open']);
                 }
 
+                $creditRestored = false;
+                if ($booking->subscription_id !== null) {
+                    $creditRestored = $credits->lockAndRestoreOneCredit((int) $booking->subscription_id, (int) $booking->learner_id);
+                }
+
                 AuditEvent::query()->create([
                     'actor_id' => $user->id,
                     'subject_type' => 'booking',
@@ -293,6 +299,7 @@ final class BookingController
                     'metadata' => [
                         'slot_id' => (int) $booking->slot_id,
                         'subscription_id' => $booking->subscription_id,
+                        'credit_restored' => $creditRestored,
                         'previous_status' => $previousStatus,
                         'reason' => $v['reason'] ?? null,
                     ],

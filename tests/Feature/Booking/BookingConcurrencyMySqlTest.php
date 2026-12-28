@@ -241,4 +241,30 @@ final class BookingConcurrencyMySqlTest extends TestCase
         $this->assertSame(1, Booking::query()->where('slot_id', $target->id)->where('status', '!=', 'cancelled')->count());
         $this->assertSame('reserved', $target->fresh()->status);
     }
+
+    public function test_concurrent_double_cancel_restores_credit_exactly_once(): void
+    {
+        $prog = $this->makeProgram();
+        $teacher = $this->makeUser('teacher');
+        $learner = $this->makeUser('learner');
+        $token = $this->tokenFor($learner);
+        $start = now()->utc()->addDays(9)->startOfHour();
+        $slot = AvailabilitySlot::query()->create(['teacher_id' => $teacher->id, 'program_id' => $prog->id, 'starts_at' => $start, 'ends_at' => $start->copy()->addMinutes(45), 'status' => 'reserved']);
+        $sub = Subscription::query()->create(['learner_id' => $learner->id, 'program_id' => $prog->id, 'plan_code' => 'eg-8', 'status' => SubscriptionState::Active->value, 'credits_remaining' => 1, 'currency_code' => 'EGP']);
+        $booking = Booking::query()->create(['learner_id' => $learner->id, 'teacher_id' => $teacher->id, 'slot_id' => $slot->id, 'program_id' => $prog->id, 'subscription_id' => $sub->id, 'starts_at' => $slot->starts_at, 'ends_at' => $slot->ends_at, 'status' => 'confirmed']);
+
+        $scripts = [
+            $this->workerRequestScript('POST', "/api/v1/bookings/{$booking->id}/cancel", $token, ['reason' => 'race-1']),
+            $this->workerRequestScript('POST', "/api/v1/bookings/{$booking->id}/cancel", $token, ['reason' => 'race-2']),
+        ];
+
+        $results = $this->runWorkers($scripts);
+        $statuses = array_column($results, 'status');
+        sort($statuses);
+
+        $this->assertSame([200, 409], $statuses, json_encode($results));
+        $this->assertSame('cancelled', $booking->fresh()->status);
+        $this->assertSame('open', $slot->fresh()->status);
+        $this->assertSame(2, (int) $sub->fresh()->credits_remaining);
+    }
 }

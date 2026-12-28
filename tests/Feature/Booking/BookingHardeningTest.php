@@ -207,4 +207,63 @@ final class BookingHardeningTest extends TestCase
         $this->api($l1, 'GET', '/api/v1/bookings?status=cancelled')->assertOk()->assertJsonPath('meta.total', 1);
         $this->api($l1, 'GET', '/api/v1/bookings?status=confirmed')->assertOk()->assertJsonPath('meta.total', 2);
     }
+
+    public function test_cancel_restores_credit_once_and_skips_cancelled_subscription(): void
+    {
+        $prog = $this->makeProgram('restore-p');
+        $teacher = User::factory()->create(['role' => 'teacher', 'status' => 'active']);
+        $learner = User::factory()->create(['role' => 'learner', 'status' => 'active']);
+        $base = now()->utc()->addDays(5)->startOfHour();
+
+        $s1 = AvailabilitySlot::query()->create(['teacher_id' => $teacher->id, 'program_id' => $prog->id, 'starts_at' => $base, 'ends_at' => $base->copy()->addMinutes(45), 'status' => 'open']);
+        $s2 = AvailabilitySlot::query()->create(['teacher_id' => $teacher->id, 'program_id' => $prog->id, 'starts_at' => $base->copy()->addHours(2), 'ends_at' => $base->copy()->addHours(2)->addMinutes(45), 'status' => 'open']);
+        $sub = Subscription::query()->create([
+            'learner_id' => $learner->id,
+            'program_id' => $prog->id,
+            'plan_code' => 'eg-8',
+            'status' => SubscriptionState::Active->value,
+            'credits_remaining' => 2,
+            'currency_code' => 'EGP',
+        ]);
+
+        // Book -> credits 2 -> 1
+        $b1 = $this->api($learner, 'POST', '/api/v1/bookings', ['slot_id' => $s1->id, 'subscription_id' => $sub->id], 'res-book-1')
+            ->assertCreated()->json('data.id');
+        $this->assertSame(1, $sub->fresh()->credits_remaining);
+
+        // Cancel -> credits 1 -> 2, slot open, audit metadata credit_restored=true
+        $this->api($learner, 'POST', "/api/v1/bookings/{$b1}/cancel", ['reason' => 'change'], 'res-cancel-1')
+            ->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->assertSame(2, $sub->fresh()->credits_remaining);
+        $this->assertSame('open', $s1->fresh()->status);
+
+        $audit = AuditEvent::query()->where('subject_type', 'booking')->where('subject_id', (string) $b1)->where('action', 'booking.cancelled')->latest('id')->firstOrFail();
+        $this->assertTrue((bool) ($audit->metadata['credit_restored'] ?? false));
+
+        // Idempotent replay & non-idempotent retry must NOT double-restore credit.
+        $this->api($learner, 'POST', "/api/v1/bookings/{$b1}/cancel", ['reason' => 'change'], 'res-cancel-1')
+            ->assertOk()->assertHeader('Idempotent-Replayed', 'true');
+        $this->api($learner, 'POST', "/api/v1/bookings/{$b1}/cancel")->assertConflict();
+        $this->assertSame(2, $sub->fresh()->credits_remaining);
+
+        // Rebooking the released slot succeeds and consumes 1 credit (2 -> 1).
+        $b2 = $this->api($learner, 'POST', '/api/v1/bookings', ['slot_id' => $s1->id, 'subscription_id' => $sub->id], 'res-rebook-1')
+            ->assertCreated()->json('data.id');
+        $this->assertNotSame($b1, $b2);
+        $this->assertSame(1, $sub->fresh()->credits_remaining);
+
+        // Cancelling a booking tied to a CANCELLED subscription still releases the slot without re-crediting.
+        $b3 = $this->api($learner, 'POST', '/api/v1/bookings', ['slot_id' => $s2->id, 'subscription_id' => $sub->id], 'res-book-2')
+            ->assertCreated()->json('data.id');
+        $this->assertSame(0, $sub->fresh()->credits_remaining);
+        $sub->update(['status' => SubscriptionState::Cancelled->value]);
+
+        $this->api($learner, 'POST', "/api/v1/bookings/{$b3}/cancel", ['reason' => 'late'])
+            ->assertOk()->assertJsonPath('data.status', 'cancelled');
+        $this->assertSame(0, $sub->fresh()->credits_remaining);
+        $this->assertSame('open', $s2->fresh()->status);
+
+        $audit3 = AuditEvent::query()->where('subject_type', 'booking')->where('subject_id', (string) $b3)->where('action', 'booking.cancelled')->latest('id')->firstOrFail();
+        $this->assertFalse((bool) ($audit3->metadata['credit_restored'] ?? true));
+    }
 }
