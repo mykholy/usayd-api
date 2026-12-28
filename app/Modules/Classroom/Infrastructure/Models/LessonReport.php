@@ -10,10 +10,30 @@ final class LessonReport extends Model
 {
     protected $table = 'lesson_reports';
 
-    protected $fillable = ['booking_id', 'teacher_id', 'learner_id', 'status', 'summary', 'strengths', 'next_steps', 'homework', 'attendance_status', 'revision', 'published_at'];
+    protected $fillable = [
+        'booking_id',
+        'teacher_id',
+        'learner_id',
+        'status',
+        'summary',
+        'strengths',
+        'next_steps',
+        'homework',
+        'attendance_status',
+        'evaluation_json',
+        'revision',
+        'published_at',
+    ];
 
     protected function casts(): array
     {
-        return ['booking_id' => 'integer', 'teacher_id' => 'integer', 'learner_id' => 'integer', 'revision' => 'integer', 'published_at' => 'datetime'];
+        return [
+            'booking_id' => 'integer',
+            'teacher_id' => 'integer',
+            'learner_id' => 'integer',
+            'evaluation_json' => 'array',
+            'revision' => 'integer',
+            'published_at' => 'datetime',
+        ];
     }
 }
