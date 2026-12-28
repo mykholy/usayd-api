@@ -62,11 +62,10 @@ final class PaymentsSandboxWebhookTest extends TestCase
         $this->call('POST', '/api/v1/webhooks/payments/sandbox', [], [], [], ['CONTENT_TYPE' => 'application/json', 'HTTP_ACCEPT' => 'application/json', 'HTTP_X_USAYD_WEBHOOK_SIGNATURE' => $sig], $payload)->assertOk()->assertJsonPath('data.duplicate', true);
         $this->assertSame(1, Subscription::query()->count());
 
-        // Cross-user forbidden; owner renew, refund-request, cancel
+        // Cross-user forbidden; owner renew grants plan lessons_per_month (8 -> 16), refund-request enters REFUND_PENDING
         $this->api($l2, 'POST', "/api/v1/subscriptions/{$subId}/cancel")->assertForbidden();
-        $this->api($l1, 'POST', "/api/v1/subscriptions/{$subId}/renew", [], 'ren-1')->assertOk()->assertJsonPath('data.credits_remaining', 12);
-        $this->api($l1, 'POST', "/api/v1/subscriptions/{$subId}/refund-request", ['reason' => 'trial'], 'ref-1')->assertOk()->assertJsonPath('data.refund_requested', true);
-        $this->api($l1, 'POST', "/api/v1/subscriptions/{$subId}/cancel", ['reason' => 'done'], 'can-1')->assertOk()->assertJsonPath('data.status', SubscriptionState::Cancelled->value);
-        $this->api($l1, 'POST', "/api/v1/subscriptions/{$subId}/cancel")->assertConflict();
+        $this->api($l1, 'POST', "/api/v1/subscriptions/{$subId}/renew", [], 'ren-1')->assertOk()->assertJsonPath('data.credits_remaining', 16);
+        $this->api($l1, 'POST', "/api/v1/subscriptions/{$subId}/refund-request", ['reason' => 'trial'], 'ref-1')->assertOk()->assertJsonPath('data.status', SubscriptionState::RefundPending->value)->assertJsonPath('data.refund_requested', true);
+        $this->api($l1, 'POST', "/api/v1/subscriptions/{$subId}/cancel", ['reason' => 'done'], 'can-1')->assertConflict();
     }
 }
