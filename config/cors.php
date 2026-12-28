@@ -18,7 +18,7 @@ return [
 
     'allowed_headers' => ['*'],
 
-    'exposed_headers' => ['X-Request-ID', 'X-Trace-ID'],
+    'exposed_headers' => ['X-Request-ID', 'X-Trace-ID', 'Content-Language', 'Retry-After', 'X-Usayd-Revision'],
 
     'max_age' => 86400,
 
