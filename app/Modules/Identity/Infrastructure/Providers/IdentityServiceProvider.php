@@ -18,6 +18,9 @@ use App\Modules\Identity\Infrastructure\Authentication\SanctumTokenManager;
 use App\Modules\Identity\Infrastructure\Persistence\DatabaseIdentityTransaction;
 use App\Modules\Identity\Infrastructure\Persistence\EloquentAccountStore;
 use App\Modules\Identity\Infrastructure\Persistence\EloquentRegionalPreferenceStore;
+use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 
 final class IdentityServiceProvider extends ServiceProvider
@@ -31,5 +34,11 @@ final class IdentityServiceProvider extends ServiceProvider
         $this->app->bind(LoginAttempts::class, LaravelLoginAttempts::class);
         $this->app->bind(SessionAuthenticator::class, LaravelSessionAuthenticator::class);
         $this->app->bind(TokenManager::class, SanctumTokenManager::class);
+    }
+
+    public function boot(): void
+    {
+        RateLimiter::for('auth-register', static fn (Request $request): Limit => Limit::perMinute(10)->by((string) $request->ip()));
+        RateLimiter::for('auth-refresh', static fn (Request $request): Limit => Limit::perMinute(30)->by((string) $request->ip()));
     }
 }

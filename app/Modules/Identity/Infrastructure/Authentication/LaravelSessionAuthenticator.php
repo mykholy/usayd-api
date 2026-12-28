@@ -7,6 +7,7 @@ namespace App\Modules\Identity\Infrastructure\Authentication;
 use App\Modules\Identity\Application\Ports\SessionAuthenticator;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\DB;
 
 final readonly class LaravelSessionAuthenticator implements SessionAuthenticator
 {
@@ -23,5 +24,19 @@ final readonly class LaravelSessionAuthenticator implements SessionAuthenticator
         Auth::guard('web')->logout();
         $this->request->session()->invalidate();
         $this->request->session()->regenerateToken();
+    }
+
+    public function destroyAll(int $accountId): void
+    {
+        if (config('session.driver') !== 'database') {
+            return;
+        }
+
+        $connection = config('session.connection');
+        $table = (string) config('session.table', 'sessions');
+
+        DB::connection($connection)->table($table)
+            ->where('user_id', $accountId)
+            ->delete();
     }
 }

@@ -6,12 +6,20 @@ namespace App\Modules\Identity\Http\Requests;
 
 use App\Modules\Identity\Application\DTOs\LoginData;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Str;
 
 final class LoginRequest extends FormRequest
 {
     public function authorize(): bool
     {
         return true;
+    }
+
+    protected function prepareForValidation(): void
+    {
+        if (is_string($this->input('email'))) {
+            $this->merge(['email' => Str::lower(trim($this->input('email')))]);
+        }
     }
 
     public function rules(): array

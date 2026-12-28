@@ -79,7 +79,11 @@ class ProblemDetailsResponse
         if ($exception instanceof HttpExceptionInterface) {
             foreach ($exception->getHeaders() as $hName => $hVal) {
                 if (in_array(strtolower($hName), ['retry-after', 'www-authenticate'], true)) {
-                    $responseHeaders[$hName] = is_array($hVal) ? implode(', ', $hVal) : (string) $hVal;
+                    $headerValue = is_array($hVal) ? implode(', ', $hVal) : (string) $hVal;
+                    $responseHeaders[$hName] = $headerValue;
+                    if (strtolower($hName) === 'retry-after' && ! isset($extensions['retryAfter']) && ctype_digit($headerValue)) {
+                        $extensions['retryAfter'] = (int) $headerValue;
+                    }
                 }
             }
         }
@@ -165,6 +169,7 @@ class ProblemDetailsResponse
             404 => 'RESOURCE_NOT_FOUND',
             405 => 'METHOD_NOT_ALLOWED',
             409 => 'CONFLICT',
+            419 => 'CSRF_TOKEN_MISMATCH',
             422 => 'VALIDATION_FAILED',
             429 => 'RATE_LIMITED',
             503 => 'SERVICE_UNAVAILABLE',
