@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controllers\Api\V1\Admin;
 
+use App\Enums\UserRole;
 use App\Exceptions\ApiException;
 use App\Http\Controllers\Controller;
 use App\Models\AuditEvent;
@@ -20,12 +21,13 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\Rule;
 
 final class AdminOperationsController extends Controller
 {
     public function users(Request $request): JsonResponse
     {
-        $v = $request->validate(['role' => ['nullable', 'string', 'in:learner,teacher,admin'], 'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'min:1', 'max:50']]);
+        $v = $request->validate(['role' => ['nullable', 'string', Rule::in(UserRole::values())], 'page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'min:1', 'max:50']]);
         $q = User::query()->when(isset($v['role']), fn (Builder $b) => $b->where('role', $v['role']))->orderByDesc('id');
 
         return $this->paginate($q, $v, fn (User $u): array => ['id' => (int) $u->id, 'name' => $u->name, 'email' => $u->email, 'role' => $u->role, 'status' => $u->status, 'created_at' => $u->created_at?->toIso8601String()]);

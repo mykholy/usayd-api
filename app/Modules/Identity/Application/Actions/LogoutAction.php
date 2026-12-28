@@ -20,6 +20,10 @@ final readonly class LogoutAction
     {
         $this->tokens->revoke($accountId, $allDevices, $tokenId, $tokenName);
 
+        if ($allDevices) {
+            $this->sessions->destroyAll($accountId);
+        }
+
         if ($stateful) {
             $this->sessions->destroy();
         }
