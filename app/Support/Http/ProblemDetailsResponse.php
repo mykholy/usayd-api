@@ -88,6 +88,10 @@ class ProblemDetailsResponse
             }
         }
 
+        if (isset($extensions['retryAfter']) && ! isset($extensions['retry_after'])) {
+            $extensions['retry_after'] = (int) $extensions['retryAfter'];
+        }
+
         $sanitizedInstance = self::sanitizeInstanceUri($request);
 
         $payload = array_merge([
