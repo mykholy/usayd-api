@@ -82,6 +82,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/subscriptions', [SubscriptionQuoteController::class, 'index'])->name('api.v1.subscriptions.index');
         Route::post('/me/checkout-quotes', [SubscriptionQuoteController::class, 'quote'])->middleware('idempotent')->name('api.v1.me.checkout-quotes');
         Route::post('/me/checkout', [CheckoutWebhookController::class, 'checkout'])->middleware('idempotent')->name('api.v1.me.checkout');
+        Route::post('/payments/checkout', [CheckoutWebhookController::class, 'checkout'])->middleware('idempotent')->name('api.v1.payments.checkout');
+        Route::get('/payments/{paymentId}', [CheckoutWebhookController::class, 'showPayment'])->name('api.v1.payments.show');
         Route::post('/subscriptions/{subscriptionId}/renew', [CheckoutWebhookController::class, 'renew'])->middleware('idempotent')->name('api.v1.subscriptions.renew');
         Route::post('/subscriptions/{subscriptionId}/cancel', [CheckoutWebhookController::class, 'cancel'])->middleware('idempotent')->name('api.v1.subscriptions.cancel');
         Route::post('/subscriptions/{subscriptionId}/refund-request', [CheckoutWebhookController::class, 'refundRequest'])->middleware('idempotent')->name('api.v1.subscriptions.refund-request');
