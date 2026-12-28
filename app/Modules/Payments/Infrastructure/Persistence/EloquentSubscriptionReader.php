@@ -49,4 +49,25 @@ final class EloquentSubscriptionReader implements SubscriptionCreditPort, Subscr
 
         return true;
     }
+
+    public function lockAndRestoreOneCredit(int $subscriptionId, int $learnerId): bool
+    {
+        $subscription = Subscription::query()
+            ->whereKey($subscriptionId)
+            ->where('learner_id', $learnerId)
+            ->lockForUpdate()
+            ->first();
+
+        if ($subscription === null) {
+            return false;
+        }
+
+        if (! in_array($subscription->status, [SubscriptionState::Active->value, SubscriptionState::RenewalDue->value], true)) {
+            return false;
+        }
+
+        $subscription->increment('credits_remaining');
+
+        return true;
+    }
 }
