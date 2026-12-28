@@ -63,6 +63,8 @@ return [
         'token' => 'token',
         'locale' => 'locale',
         'timezone_id' => 'timezone',
+        'starts_at' => 'start time',
+        'ends_at' => 'end time',
         'preferences' => 'preferences',
         'preferences.locale' => 'locale',
         'preferences.timezone_id' => 'timezone',

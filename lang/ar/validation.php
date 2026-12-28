@@ -63,6 +63,8 @@ return [
         'token' => 'الرمز',
         'locale' => 'اللغة',
         'timezone_id' => 'المنطقة الزمنية',
+        'starts_at' => 'وقت البدء',
+        'ends_at' => 'وقت الانتهاء',
         'preferences' => 'التفضيلات',
         'preferences.locale' => 'اللغة',
         'preferences.timezone_id' => 'المنطقة الزمنية',

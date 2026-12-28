@@ -218,7 +218,6 @@ final class IamHardeningTest extends TestCase
 
         $this->withHeaders($headers)->get('/sanctum/csrf-cookie')->assertSuccessful();
         $sessionIdBeforeLogin = $this->app['session.store']->getId();
-        $csrfBeforeLogout = $this->app['session.store']->token();
 
         $loginResponse = $this->withHeaders($headers)->postJson('/api/v1/auth/login', [
             'email' => $user->email,
@@ -236,10 +235,14 @@ final class IamHardeningTest extends TestCase
             ->assertOk()
             ->assertJsonPath('data.id', (string) $user->id);
 
+        $csrfBeforeLogout = $this->app['session.store']->token();
         $this->withHeaders($headers)->postJson('/api/v1/auth/logout')->assertOk();
 
+        $csrfAfterLogout = $this->app['session.store']->token();
         $this->assertNotSame($sessionIdAfterLogin, $this->app['session.store']->getId());
-        $this->assertNotSame($csrfBeforeLogout, $this->app['session.store']->token());
+        $this->assertIsString($csrfAfterLogout);
+        $this->assertNotSame('', $csrfAfterLogout);
+        $this->assertNotSame($csrfBeforeLogout, $csrfAfterLogout);
 
         $this->app['auth']->forgetGuards();
         $this->withHeaders($headers)->getJson('/api/v1/me')->assertUnauthorized();
