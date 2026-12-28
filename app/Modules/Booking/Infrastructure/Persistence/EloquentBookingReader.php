@@ -7,6 +7,7 @@ namespace App\Modules\Booking\Infrastructure\Persistence;
 use App\Modules\Booking\Application\DTOs\BookingRead;
 use App\Modules\Booking\Application\Ports\BookingReader;
 use App\Modules\Booking\Contracts\LessonBookingAccess;
+use App\Modules\Booking\Domain\BookingStatus;
 use App\Modules\Booking\Infrastructure\Models\Booking;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -51,8 +52,8 @@ final class EloquentBookingReader implements BookingReader, LessonBookingAccess
     {
         Booking::query()
             ->whereKey($bookingId)
-            ->where('status', '!=', 'cancelled')
-            ->update(['status' => 'completed']);
+            ->whereIn('status', BookingStatus::completableValues())
+            ->update(['status' => BookingStatus::Completed->value]);
     }
 
     /** @return list<BookingRead> */
