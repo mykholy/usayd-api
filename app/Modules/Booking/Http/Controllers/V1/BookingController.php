@@ -9,7 +9,10 @@ use App\Models\AuditEvent;
 use App\Modules\Booking\Application\Actions\ReserveBooking;
 use App\Modules\Booking\Application\DTOs\BookingReservation;
 use App\Modules\Booking\Application\Ports\AvailableSlotReader;
+use App\Modules\Booking\Application\Ports\TeacherStatusReader;
 use App\Modules\Booking\Application\Queries\FindAvailableSlots;
+use App\Modules\Booking\Domain\BookingStatus;
+use App\Modules\Booking\Domain\DstSafeTimeParser;
 use App\Modules\Booking\Domain\SlotInterval;
 use App\Modules\Booking\Infrastructure\Models\AvailabilitySlot;
 use App\Modules\Booking\Infrastructure\Models\Booking;
@@ -24,11 +27,14 @@ use InvalidArgumentException;
 
 final class BookingController
 {
+    public function __construct(private readonly TeacherStatusReader $teachers) {}
+
     public function availableSlots(Request $request, AvailableSlotReader $reader): JsonResponse
     {
         $v = $request->validate([
-            'from' => ['required', 'date'],
-            'to' => ['required', 'date', 'after:from'],
+            'from' => ['required', 'string'],
+            'to' => ['required', 'string'],
+            'timezone' => ['nullable', 'string', 'max:64'],
             'program_id' => ['nullable', 'integer', 'min:1'],
             'teacher_id' => ['nullable', 'integer', 'min:1'],
             'limit' => ['nullable', 'integer', 'min:1', 'max:50'],
@@ -36,12 +42,17 @@ final class BookingController
 
         $utc = new DateTimeZone('UTC');
         $now = new DateTimeImmutable('now', $utc);
-        $from = (new DateTimeImmutable($v['from']))->setTimezone($utc);
-        $to = (new DateTimeImmutable($v['to']))->setTimezone($utc);
-        $maxSeconds = 31 * 86400;
+        $timezone = isset($v['timezone']) ? (string) $v['timezone'] : null;
+        $from = $this->parseDateInput((string) $v['from'], $timezone, 'from');
+        $to = $this->parseDateInput((string) $v['to'], $timezone, 'to');
 
+        if ($to <= $from) {
+            throw ApiException::validation(['to' => [__('booking.validation.invalid_datetime')]]);
+        }
+
+        $maxSeconds = 31 * 86400;
         if (($to->getTimestamp() - $from->getTimestamp()) > $maxSeconds) {
-            throw ApiException::validation(['to' => ['Maximum query range is 31 days.']]);
+            throw ApiException::validation(['to' => [__('booking.validation.max_query_range')]]);
         }
 
         $limit = (int) ($v['limit'] ?? 20);
@@ -61,14 +72,34 @@ final class BookingController
             }
         }
 
-        $rows = AvailabilitySlot::query()
+        $baseQuery = AvailabilitySlot::query()
             ->where('status', 'open')
             ->where('starts_at', '>', $now->format('Y-m-d H:i:s'))
             ->where('starts_at', '>=', $from->format('Y-m-d H:i:s'))
             ->where('ends_at', '<=', $to->format('Y-m-d H:i:s'))
             ->when(isset($v['program_id']), fn ($q) => $q->where('program_id', (int) $v['program_id']))
             ->when(isset($v['teacher_id']), fn ($q) => $q->where('teacher_id', (int) $v['teacher_id']))
-            ->orderBy('starts_at')->orderBy('id')->limit($limit)->get();
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('bookings')
+                    ->whereColumn('bookings.slot_id', 'availability_slots.id')
+                    ->where('bookings.status', '!=', BookingStatus::Cancelled->value);
+            });
+
+        if (isset($v['teacher_id'])) {
+            if (! $this->teachers->isActiveTeacher((int) $v['teacher_id'])) {
+                return response()->json(['data' => []]);
+            }
+        } else {
+            $candidateTeacherIds = (clone $baseQuery)->distinct()->pluck('teacher_id')->map(static fn ($id): int => (int) $id)->all();
+            $activeTeacherIds = $this->teachers->filterActiveTeacherIds($candidateTeacherIds);
+            if ($activeTeacherIds === []) {
+                return response()->json(['data' => []]);
+            }
+            $baseQuery->whereIn('teacher_id', $activeTeacherIds);
+        }
+
+        $rows = $baseQuery->orderBy('starts_at')->orderBy('id')->limit($limit)->get();
 
         return response()->json(['data' => $rows->map(fn (AvailabilitySlot $s): array => [
             'id' => (int) $s->id, 'teacher_id' => (int) $s->teacher_id, 'program_id' => $s->program_id,
@@ -80,7 +111,13 @@ final class BookingController
 
     public function index(Request $request): JsonResponse
     {
-        $v = $request->validate(['page' => ['nullable', 'integer', 'min:1'], 'per_page' => ['nullable', 'integer', 'min:1', 'max:50']]);
+        $v = $request->validate([
+            'status' => ['nullable', 'string', 'in:pending,confirmed,completed,cancelled'],
+            'from' => ['nullable', 'string'],
+            'to' => ['nullable', 'string'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
         $page = (int) ($v['page'] ?? 1);
         $perPage = (int) ($v['per_page'] ?? 20);
         $user = $request->user();
@@ -89,6 +126,16 @@ final class BookingController
             ->when($user->isLearner(), fn ($q) => $q->where('learner_id', $user->id))
             ->when($user->isTeacher(), fn ($q) => $q->where('teacher_id', $user->id))
             ->when(! $user->isLearner() && ! $user->isTeacher() && ! $user->isAdmin(), fn () => throw ApiException::forbidden());
+
+        if (isset($v['status'])) {
+            $query->where('status', (string) $v['status']);
+        }
+        if (isset($v['from'])) {
+            $query->where('ends_at', '>', $this->parseDateInput((string) $v['from'], null, 'from')->format('Y-m-d H:i:s'));
+        }
+        if (isset($v['to'])) {
+            $query->where('starts_at', '<', $this->parseDateInput((string) $v['to'], null, 'to')->format('Y-m-d H:i:s'));
+        }
 
         $total = (clone $query)->count();
         $items = $query->orderBy('starts_at')->orderBy('id')->forPage($page, $perPage)->get();
@@ -125,26 +172,69 @@ final class BookingController
                     (string) $slot->teacher_id,
                     (string) ($slot->program_id ?? '0'),
                     (string) $v['subscription_id'],
-                    new SlotInterval(DateTimeImmutable::createFromInterface($slot->starts_at)->setTimezone($utc), DateTimeImmutable::createFromInterface($slot->ends_at)->setTimezone($utc)),
+                    new SlotInterval(
+                        DateTimeImmutable::createFromInterface($slot->starts_at)->setTimezone($utc),
+                        DateTimeImmutable::createFromInterface($slot->ends_at)->setTimezone($utc),
+                    ),
                     (string) ($request->header('Idempotency-Key') ?: 'booking-'.$user->id.'-'.$slot->id),
                 );
                 $booking = Booking::query()->findOrFail((int) $reserve->execute((int) $user->id, 'learner', $res, $now));
             } else {
                 $booking = ResilientTransaction::run(function () use ($slot, $user, $now, $utc): Booking {
                     $locked = AvailabilitySlot::query()->whereKey($slot->id)->lockForUpdate()->firstOrFail();
-                    if ($locked->status !== 'open' || DateTimeImmutable::createFromInterface($locked->starts_at)->setTimezone($utc) <= $now || Booking::query()->where('slot_id', $locked->id)->where('status', '!=', 'cancelled')->exists()) {
+                    $startsAt = DateTimeImmutable::createFromInterface($locked->starts_at)->setTimezone($utc);
+                    $endsAt = DateTimeImmutable::createFromInterface($locked->ends_at)->setTimezone($utc);
+
+                    if ($startsAt <= $now) {
+                        throw new DomainException('booking_slot_elapsed');
+                    }
+
+                    if ($locked->status !== 'open' || Booking::query()->where('slot_id', $locked->id)->where('status', '!=', BookingStatus::Cancelled->value)->exists()) {
                         throw new DomainException('booking_slot_unavailable');
                     }
+
+                    if (! $this->isActiveTeacher((int) $locked->teacher_id)) {
+                        throw new DomainException('booking_teacher_unavailable');
+                    }
+
+                    if ($this->hasLearnerOverlap((int) $user->id, $startsAt, $endsAt, null)) {
+                        throw new DomainException('booking_learner_overlap');
+                    }
+
                     $locked->update(['status' => 'reserved']);
 
-                    return Booking::query()->create(['learner_id' => $user->id, 'teacher_id' => $locked->teacher_id, 'slot_id' => $locked->id, 'program_id' => $locked->program_id, 'starts_at' => $locked->starts_at, 'ends_at' => $locked->ends_at, 'status' => 'confirmed']);
+                    $created = Booking::query()->create([
+                        'learner_id' => $user->id,
+                        'teacher_id' => $locked->teacher_id,
+                        'slot_id' => $locked->id,
+                        'program_id' => $locked->program_id,
+                        'starts_at' => $locked->starts_at,
+                        'ends_at' => $locked->ends_at,
+                        'status' => BookingStatus::Confirmed->value,
+                    ]);
+
+                    AuditEvent::query()->create([
+                        'actor_id' => $user->id,
+                        'subject_type' => 'booking',
+                        'subject_id' => (string) $created->id,
+                        'action' => 'booking.created',
+                        'purpose' => 'Booking created via API',
+                        'metadata' => [
+                            'slot_id' => (int) $locked->id,
+                            'teacher_id' => (int) $locked->teacher_id,
+                            'subscription_id' => null,
+                            'program_id' => $locked->program_id,
+                        ],
+                    ]);
+
+                    return $created;
                 });
             }
         } catch (DomainException $e) {
-            throw ApiException::conflict($e->getMessage());
+            throw $this->conflict($e->getMessage());
         } catch (QueryException $e) {
             if ((int) ($e->errorInfo[1] ?? 0) === 1062 || $e->getCode() === '23000') {
-                throw ApiException::conflict('booking_slot_unavailable');
+                throw $this->conflict('booking_slot_unavailable');
             }
             throw $e;
         }
@@ -162,9 +252,12 @@ final class BookingController
             'reason' => ['nullable', 'string', 'max:500'],
         ]);
         $user = $request->user();
+        $utc = new DateTimeZone('UTC');
+        $now = new DateTimeImmutable('now', $utc);
 
         try {
-            $booking = ResilientTransaction::run(function () use ($bookingId, $user, $v): Booking {
+            $booking = ResilientTransaction::run(function () use ($bookingId, $user, $v, $now, $utc): Booking {
+                // Consistent lock order: booking -> slot (-> subscription when Payments credit-restore contract lands).
                 $booking = Booking::query()->whereKey((int) $bookingId)->lockForUpdate()->first();
                 if ($booking === null) {
                     throw ApiException::notFound();
@@ -174,12 +267,19 @@ final class BookingController
                     throw ApiException::forbidden();
                 }
 
-                if (! in_array($booking->status, ['confirmed', 'pending'], true)) {
+                $currentStatus = BookingStatus::tryFrom((string) $booking->status);
+                if ($currentStatus === null || ! $currentStatus->canBeCancelled()) {
                     throw new DomainException('booking_cannot_be_cancelled');
                 }
 
+                $startsAt = DateTimeImmutable::createFromInterface($booking->starts_at)->setTimezone($utc);
+                if (! $user->isAdmin() && $startsAt <= $now) {
+                    throw new DomainException('booking_already_started');
+                }
+
                 $slot = AvailabilitySlot::query()->whereKey((int) $booking->slot_id)->lockForUpdate()->first();
-                $booking->update(['status' => 'cancelled']);
+                $previousStatus = (string) $booking->status;
+                $booking->update(['status' => BookingStatus::Cancelled->value]);
                 if ($slot !== null && $slot->status === 'reserved') {
                     $slot->update(['status' => 'open']);
                 }
@@ -190,13 +290,18 @@ final class BookingController
                     'subject_id' => (string) $booking->id,
                     'action' => 'booking.cancelled',
                     'purpose' => 'Booking cancelled via API',
-                    'metadata' => ['slot_id' => (int) $booking->slot_id, 'reason' => $v['reason'] ?? null],
+                    'metadata' => [
+                        'slot_id' => (int) $booking->slot_id,
+                        'subscription_id' => $booking->subscription_id,
+                        'previous_status' => $previousStatus,
+                        'reason' => $v['reason'] ?? null,
+                    ],
                 ]);
 
                 return $booking;
             });
         } catch (DomainException $e) {
-            throw ApiException::conflict($e->getMessage());
+            throw $this->conflict($e->getMessage());
         }
 
         return response()->json(['data' => $this->serialize($booking)]);
@@ -214,9 +319,11 @@ final class BookingController
         ]);
         $newSlotId = (int) $v['slot_id'];
         $user = $request->user();
+        $utc = new DateTimeZone('UTC');
+        $now = new DateTimeImmutable('now', $utc);
 
         try {
-            $booking = ResilientTransaction::run(function () use ($bookingId, $newSlotId, $user, $v): Booking {
+            $booking = ResilientTransaction::run(function () use ($bookingId, $newSlotId, $user, $v, $now, $utc): Booking {
                 $booking = Booking::query()->whereKey((int) $bookingId)->lockForUpdate()->first();
                 if ($booking === null) {
                     throw ApiException::notFound();
@@ -226,8 +333,14 @@ final class BookingController
                     throw ApiException::forbidden();
                 }
 
-                if (! in_array($booking->status, ['confirmed', 'pending'], true)) {
+                $currentStatus = BookingStatus::tryFrom((string) $booking->status);
+                if ($currentStatus === null || ! $currentStatus->canBeRescheduled()) {
                     throw new DomainException('booking_cannot_be_rescheduled');
+                }
+
+                $currentStart = DateTimeImmutable::createFromInterface($booking->starts_at)->setTimezone($utc);
+                if (! $user->isAdmin() && $currentStart <= $now) {
+                    throw new DomainException('booking_already_started');
                 }
 
                 $oldSlotId = (int) $booking->slot_id;
@@ -245,15 +358,35 @@ final class BookingController
                     throw ApiException::notFound();
                 }
 
+                $newStart = DateTimeImmutable::createFromInterface($newSlot->starts_at)->setTimezone($utc);
+                $newEnd = DateTimeImmutable::createFromInterface($newSlot->ends_at)->setTimezone($utc);
+                if ($newStart <= $now) {
+                    throw new DomainException('booking_slot_elapsed');
+                }
+
                 $newSlotTaken = Booking::query()
                     ->where('slot_id', $newSlotId)
-                    ->where('status', '!=', 'cancelled')
+                    ->where('status', '!=', BookingStatus::Cancelled->value)
                     ->exists();
 
                 if ($newSlot->status !== 'open' || $newSlotTaken) {
                     throw new DomainException('booking_slot_unavailable');
                 }
 
+                if (! $this->isActiveTeacher((int) $newSlot->teacher_id)) {
+                    throw new DomainException('booking_teacher_unavailable');
+                }
+
+                if ($booking->program_id !== null && $newSlot->program_id !== null
+                    && (int) $booking->program_id !== (int) $newSlot->program_id) {
+                    throw new DomainException('booking_program_mismatch');
+                }
+
+                if ($this->hasLearnerOverlap((int) $booking->learner_id, $newStart, $newEnd, (int) $booking->id)) {
+                    throw new DomainException('booking_learner_overlap');
+                }
+
+                $oldTeacherId = (int) $booking->teacher_id;
                 $oldSlot = $lockedSlots->get($oldSlotId);
                 if ($oldSlot !== null && $oldSlot->status === 'reserved') {
                     $oldSlot->update(['status' => 'open']);
@@ -274,16 +407,82 @@ final class BookingController
                     'subject_id' => (string) $booking->id,
                     'action' => 'booking.rescheduled',
                     'purpose' => 'Booking rescheduled via API',
-                    'metadata' => ['old_slot_id' => $oldSlotId, 'new_slot_id' => $newSlotId, 'reason' => $v['reason'] ?? null],
+                    'metadata' => [
+                        'old_slot_id' => $oldSlotId,
+                        'new_slot_id' => $newSlotId,
+                        'old_teacher_id' => $oldTeacherId,
+                        'new_teacher_id' => (int) $newSlot->teacher_id,
+                        'reason' => $v['reason'] ?? null,
+                    ],
                 ]);
 
                 return $booking;
             });
         } catch (DomainException $e) {
-            throw ApiException::conflict($e->getMessage());
+            throw $this->conflict($e->getMessage());
+        } catch (QueryException $e) {
+            if ((int) ($e->errorInfo[1] ?? 0) === 1062 || $e->getCode() === '23000') {
+                throw $this->conflict('booking_slot_unavailable');
+            }
+            throw $e;
         }
 
         return response()->json(['data' => $this->serialize($booking)]);
+    }
+
+    private function isActiveTeacher(int $teacherId): bool
+    {
+        return $this->teachers->isActiveTeacher($teacherId);
+    }
+
+    private function hasLearnerOverlap(int $learnerId, DateTimeImmutable $startsAt, DateTimeImmutable $endsAt, ?int $excludeBookingId): bool
+    {
+        $utc = new DateTimeZone('UTC');
+
+        return Booking::query()
+            ->where('learner_id', $learnerId)
+            ->where('status', '!=', BookingStatus::Cancelled->value)
+            ->when($excludeBookingId !== null, fn ($q) => $q->where('id', '!=', $excludeBookingId))
+            ->where('starts_at', '<', $endsAt->setTimezone($utc)->format('Y-m-d H:i:s'))
+            ->where('ends_at', '>', $startsAt->setTimezone($utc)->format('Y-m-d H:i:s'))
+            ->lockForUpdate()
+            ->exists();
+    }
+
+    private function parseDateInput(string $value, ?string $timezone, string $field): DateTimeImmutable
+    {
+        $offeredOffsets = null;
+        try {
+            return DstSafeTimeParser::parseToUtc($value, $timezone, null, $offeredOffsets);
+        } catch (InvalidArgumentException $e) {
+            $code = $e->getMessage();
+            $targetField = $code === 'booking_invalid_timezone' ? 'timezone' : $field;
+            $message = __('booking.errors.'.$code);
+            if ($message === 'booking.errors.'.$code) {
+                $message = __('booking.validation.invalid_datetime');
+            }
+            $extensions = ['reason' => $code];
+            if ($offeredOffsets !== null) {
+                $extensions['offered_offsets'] = $offeredOffsets;
+            }
+
+            throw new ApiException(422, 'VALIDATION_FAILED', $message, null, [$targetField => [$message]], $extensions);
+        }
+    }
+
+    private function conflict(string $code): ApiException
+    {
+        $key = 'booking.errors.'.$code;
+        $translated = __($key);
+
+        return new ApiException(
+            409,
+            'CONFLICT',
+            $translated !== $key ? $translated : $code,
+            null,
+            [],
+            ['reason' => $code],
+        );
     }
 
     /** @return array<string, mixed> */
