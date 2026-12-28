@@ -165,6 +165,34 @@ final class AdminOperationsController extends Controller
         return $this->paginate(LessonReport::query()->orderByDesc('id'), $request->all(), fn (LessonReport $r): array => $r->toArray());
     }
 
+    public function auditEvents(Request $request): JsonResponse
+    {
+        $v = $request->validate([
+            'action' => ['nullable', 'string', 'max:120'],
+            'subject_type' => ['nullable', 'string', 'max:120'],
+            'actor_id' => ['nullable', 'integer', 'min:1'],
+            'page' => ['nullable', 'integer', 'min:1'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        $q = AuditEvent::query()
+            ->when(isset($v['action']), fn (Builder $b) => $b->where('action', $v['action']))
+            ->when(isset($v['subject_type']), fn (Builder $b) => $b->where('subject_type', $v['subject_type']))
+            ->when(isset($v['actor_id']), fn (Builder $b) => $b->where('actor_id', (int) $v['actor_id']))
+            ->orderByDesc('id');
+
+        return $this->paginate($q, $v, fn (AuditEvent $e): array => [
+            'id' => (int) $e->id,
+            'actor_id' => $e->actor_id !== null ? (int) $e->actor_id : null,
+            'subject_type' => $e->subject_type,
+            'subject_id' => $e->subject_id,
+            'action' => $e->action,
+            'purpose' => $e->purpose,
+            'metadata' => $e->metadata,
+            'created_at' => $e->created_at?->toIso8601String(),
+        ]);
+    }
+
     /**
      * @param  Builder<Model>  $query
      * @param  array<string, mixed>  $input

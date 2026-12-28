@@ -114,6 +114,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/subscriptions', [AdminOperationsController::class, 'subscriptions'])->name('api.v1.admin.subscriptions.index');
         Route::get('/payments', [AdminOperationsController::class, 'payments'])->name('api.v1.admin.payments.index');
         Route::get('/reports', [AdminOperationsController::class, 'reports'])->name('api.v1.admin.reports.index');
+        Route::get('/audit-events', [AdminOperationsController::class, 'auditEvents'])->name('api.v1.admin.audit-events.index');
     });
 
     // Test harness endpoints restricted strictly to local and testing environments
