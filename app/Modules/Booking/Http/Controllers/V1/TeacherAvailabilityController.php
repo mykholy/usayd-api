@@ -11,6 +11,7 @@ use App\Modules\Booking\Domain\BookingStatus;
 use App\Modules\Booking\Domain\DstSafeTimeParser;
 use App\Modules\Booking\Infrastructure\Models\AvailabilitySlot;
 use App\Modules\Booking\Infrastructure\Models\Booking;
+use App\Modules\Teachers\Contracts\PublishedTeacherReader;
 use App\Support\Database\ResilientTransaction;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -26,7 +27,95 @@ final class TeacherAvailabilityController
 
     private const MAX_DURATION_MINUTES = 480;
 
+    private const MAX_PUBLIC_RANGE_SECONDS = 31 * 86400;
+
     public function __construct(private readonly TeacherStatusReader $teachers) {}
+
+    public function publicSlots(Request $request, string $teacherId, PublishedTeacherReader $publishedTeachers): JsonResponse
+    {
+        if (! ctype_digit($teacherId)) {
+            throw ApiException::notFound();
+        }
+
+        $teacher = $publishedTeachers->findPublishedTeacher((int) $teacherId);
+        if ($teacher === null) {
+            throw ApiException::notFound();
+        }
+
+        $v = $request->validate([
+            'from' => ['nullable', 'string'],
+            'to' => ['nullable', 'string'],
+            'timezone' => ['nullable', 'string', 'max:64'],
+            'program_id' => ['nullable', 'integer', 'min:1'],
+            'limit' => ['nullable', 'integer', 'min:1', 'max:50'],
+        ]);
+
+        $utc = new DateTimeZone('UTC');
+        $now = new DateTimeImmutable('now', $utc);
+        $timezone = isset($v['timezone']) ? (string) $v['timezone'] : null;
+        $displayTz = null;
+        if ($timezone !== null) {
+            try {
+                $displayTz = DstSafeTimeParser::assertValidTimezone($timezone);
+            } catch (InvalidArgumentException) {
+                $message = __('booking.errors.booking_invalid_timezone');
+                throw new ApiException(422, 'VALIDATION_FAILED', $message, null, ['timezone' => [$message]], ['reason' => 'booking_invalid_timezone']);
+            }
+        }
+
+        $from = isset($v['from']) ? $this->parseSlotTime((string) $v['from'], $timezone, null, 'from') : $now;
+        $to = isset($v['to']) ? $this->parseSlotTime((string) $v['to'], $timezone, null, 'to') : $from->modify('+14 days');
+
+        if ($to <= $from) {
+            throw ApiException::validation(['to' => [__('booking.validation.invalid_datetime')]]);
+        }
+        if (($to->getTimestamp() - $from->getTimestamp()) > self::MAX_PUBLIC_RANGE_SECONDS) {
+            throw ApiException::validation(['to' => [__('booking.validation.max_query_range')]]);
+        }
+
+        $limit = (int) ($v['limit'] ?? 20);
+        $effectiveFrom = $from > $now ? $from : $now;
+
+        $rows = AvailabilitySlot::query()
+            ->where('teacher_id', (int) $teacherId)
+            ->where('status', 'open')
+            ->where('starts_at', '>', $now->format('Y-m-d H:i:s'))
+            ->where('starts_at', '>=', $effectiveFrom->format('Y-m-d H:i:s'))
+            ->where('ends_at', '<=', $to->format('Y-m-d H:i:s'))
+            ->when(isset($v['program_id']), fn ($q) => $q->where('program_id', (int) $v['program_id']))
+            ->whereNotExists(function ($query): void {
+                $query->selectRaw('1')
+                    ->from('bookings')
+                    ->whereColumn('bookings.slot_id', 'availability_slots.id')
+                    ->where('bookings.status', '!=', BookingStatus::Cancelled->value);
+            })
+            ->orderBy('starts_at')
+            ->orderBy('id')
+            ->limit($limit)
+            ->get();
+
+        return response()->json([
+            'data' => $rows->map(function (AvailabilitySlot $s) use ($utc, $displayTz): array {
+                $startsAt = DateTimeImmutable::createFromInterface($s->starts_at)->setTimezone($utc);
+                $endsAt = DateTimeImmutable::createFromInterface($s->ends_at)->setTimezone($utc);
+                $row = [
+                    'id' => (int) $s->id,
+                    'teacher_id' => (int) $s->teacher_id,
+                    'program_id' => $s->program_id,
+                    'starts_at' => $startsAt->format(DATE_ATOM),
+                    'ends_at' => $endsAt->format(DATE_ATOM),
+                    'status' => $s->status,
+                ];
+                if ($displayTz !== null) {
+                    $row['display_timezone'] = $displayTz->getName();
+                    $row['starts_at_local'] = $startsAt->setTimezone($displayTz)->format(DATE_ATOM);
+                    $row['ends_at_local'] = $endsAt->setTimezone($displayTz)->format(DATE_ATOM);
+                }
+
+                return $row;
+            })->values()->all(),
+        ]);
+    }
 
     public function index(Request $request): JsonResponse
     {

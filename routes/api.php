@@ -18,6 +18,7 @@ use App\Modules\Identity\Http\Controllers\V1\TimezoneController;
 use App\Modules\Payments\Http\Controllers\V1\CheckoutWebhookController;
 use App\Modules\Payments\Http\Controllers\V1\PaymentReadController;
 use App\Modules\Payments\Http\Controllers\V1\SubscriptionQuoteController;
+use App\Modules\Teachers\Http\Controllers\V1\TeacherDirectoryController;
 use App\Platform\Observability\Http\Middleware\AuthorizeQueueMetrics;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
@@ -39,6 +40,7 @@ Route::prefix('v1')->group(function () {
     Route::get('/storage/download', [StorageController::class, 'download'])->name('api.v1.storage.download');
 
     Route::get('/public/timezones', TimezoneController::class)->name('api.v1.public.timezones');
+    Route::get('/teachers', [TeacherDirectoryController::class, 'index'])->name('api.v1.teachers.index');
     Route::post('/webhooks/payments/{provider}', [CheckoutWebhookController::class, 'webhook'])->name('api.v1.webhooks.payments');
 
     // Authentication and Token Lifecycle
@@ -74,6 +76,7 @@ Route::prefix('v1')->group(function () {
         Route::post('/bookings/{bookingId}/reschedule', [BookingController::class, 'reschedule'])->middleware('idempotent')->name('api.v1.bookings.reschedule');
         Route::get('/teacher/availability', [TeacherAvailabilityController::class, 'index'])->name('api.v1.teacher.availability.index');
         Route::post('/teacher/availability', [TeacherAvailabilityController::class, 'store'])->middleware('idempotent')->name('api.v1.teacher.availability.store');
+        Route::get('/teachers/{teacherId}/availability', [TeacherAvailabilityController::class, 'publicSlots'])->name('api.v1.teachers.availability');
         Route::put('/teachers/me/availability', [TeacherAvailabilityController::class, 'replaceOrAdd'])->middleware('idempotent')->name('api.v1.teachers.me.availability');
         Route::delete('/teacher/availability/{slotId}', [TeacherAvailabilityController::class, 'destroy'])->name('api.v1.teacher.availability.destroy');
         Route::post('/lessons/{lessonId}/join', [LessonController::class, 'join'])->name('api.v1.lessons.join');
