@@ -11,6 +11,7 @@ use App\Modules\Classroom\Application\Queries\GetOwnPublishedReport;
 use App\Modules\Classroom\Domain\JoinWindow;
 use App\Modules\Classroom\Infrastructure\Models\LessonAttendance;
 use App\Modules\Classroom\Infrastructure\Models\LessonReport;
+use App\Modules\Classroom\Services\LessonSessionService;
 use App\Modules\Classroom\Services\LiveKitTokenGenerator;
 use App\Support\Database\ResilientTransaction;
 use DateTimeImmutable;
@@ -20,8 +21,13 @@ use Illuminate\Http\Request;
 
 final class LessonController
 {
-    public function join(Request $request, string $lessonId, LessonBookingAccess $bookings, LiveKitTokenGenerator $livekit): JsonResponse
-    {
+    public function join(
+        Request $request,
+        string $lessonId,
+        LessonBookingAccess $bookings,
+        LiveKitTokenGenerator $livekit,
+        LessonSessionService $sessions,
+    ): JsonResponse {
         if (! ctype_digit($lessonId)) {
             throw ApiException::notFound();
         }
@@ -35,7 +41,7 @@ final class LessonController
             throw ApiException::forbidden();
         }
         if ($booking['status'] === 'cancelled') {
-            throw ApiException::conflict('booking_cancelled');
+            throw new ApiException(409, 'BOOKING_CANCELLED', __('classroom.booking_cancelled'));
         }
 
         $utc = new DateTimeZone('UTC');
@@ -45,21 +51,135 @@ final class LessonController
         $window = new JoinWindow($startsAt->modify('-15 minutes'), $endsAt);
 
         if (! $window->contains($now)) {
-            throw ApiException::conflict($now < $startsAt ? 'join_window_not_open' : 'join_window_closed');
-        }
+            $code = $now < $startsAt ? 'JOIN_WINDOW_NOT_OPEN' : 'JOIN_WINDOW_CLOSED';
+            $key = $now < $startsAt ? 'classroom.join_window_not_open' : 'classroom.join_window_closed';
 
-        $data = [
-            'booking_id' => $booking['id'], 'can_join' => true, 'window_status' => 'open',
-            'starts_at' => $booking['starts_at'], 'ends_at' => $booking['ends_at'], 'meeting_url' => $booking['meeting_url'],
-        ];
+            throw new ApiException(409, $code, __($key));
+        }
 
         $role = $user->isAdmin() ? 'admin' : ((int) $user->id === $booking['teacher_id'] ? 'teacher' : 'learner');
         $livekitPayload = $livekit->createJoinPayload($booking['id'], (int) $user->id, $role);
+
+        $participants = ResilientTransaction::run(function () use ($sessions, $booking, $user, $role, $livekitPayload): array {
+            $sessions->recordEvent(
+                bookingId: $booking['id'],
+                userId: (int) $user->id,
+                role: $role,
+                eventType: 'joined',
+                provider: $livekitPayload !== null ? 'livekit' : 'unavailable',
+                metadata: ['recording_enabled' => false],
+            );
+
+            AuditEvent::query()->create([
+                'actor_id' => $user->id,
+                'subject_type' => 'lesson_session',
+                'subject_id' => (string) $booking['id'],
+                'action' => 'lesson.joined',
+                'purpose' => 'Authorized classroom join token issued',
+                'metadata' => [
+                    'role' => $role,
+                    'provider' => $livekitPayload !== null ? 'livekit' : 'none',
+                    'recording_enabled' => false,
+                ],
+            ]);
+
+            return $sessions->participantsSummary($booking);
+        });
+
+        $data = [
+            'booking_id' => $booking['id'],
+            'can_join' => true,
+            'window_status' => 'open',
+            'starts_at' => $booking['starts_at'],
+            'ends_at' => $booking['ends_at'],
+            'meeting_url' => $booking['meeting_url'],
+            'recording_enabled' => false,
+            'provider_status' => $livekitPayload !== null ? 'ready' : 'unavailable',
+            'participants' => $participants,
+        ];
+
         if ($livekitPayload !== null) {
             $data['livekit'] = $livekitPayload;
         }
 
         return response()->json(['data' => $data]);
+    }
+
+    public function leave(
+        Request $request,
+        string $lessonId,
+        LessonBookingAccess $bookings,
+        LessonSessionService $sessions,
+    ): JsonResponse {
+        if (! ctype_digit($lessonId)) {
+            throw ApiException::notFound();
+        }
+        $booking = $bookings->findBooking((int) $lessonId);
+        if ($booking === null) {
+            throw ApiException::notFound();
+        }
+
+        $user = $request->user();
+        if (! $user->isAdmin() && (int) $user->id !== $booking['learner_id'] && (int) $user->id !== $booking['teacher_id']) {
+            throw ApiException::forbidden();
+        }
+
+        $role = $user->isAdmin() ? 'admin' : ((int) $user->id === $booking['teacher_id'] ? 'teacher' : 'learner');
+
+        $result = ResilientTransaction::run(function () use ($sessions, $booking, $user, $role): array {
+            $event = $sessions->recordEvent(
+                bookingId: $booking['id'],
+                userId: (int) $user->id,
+                role: $role,
+                eventType: 'left',
+            );
+
+            AuditEvent::query()->create([
+                'actor_id' => $user->id,
+                'subject_type' => 'lesson_session',
+                'subject_id' => (string) $booking['id'],
+                'action' => 'lesson.left',
+                'purpose' => 'Classroom participant departure recorded',
+                'metadata' => ['role' => $role],
+            ]);
+
+            return [
+                'booking_id' => $booking['id'],
+                'left_at' => $event->occurred_at?->toIso8601String(),
+                'coverage_seconds' => $sessions->userCoverageSeconds($booking, (int) $user->id),
+                'participants' => $sessions->participantsSummary($booking),
+            ];
+        });
+
+        return response()->json(['data' => $result]);
+    }
+
+    public function participants(
+        Request $request,
+        string $lessonId,
+        LessonBookingAccess $bookings,
+        LessonSessionService $sessions,
+    ): JsonResponse {
+        if (! ctype_digit($lessonId)) {
+            throw ApiException::notFound();
+        }
+        $booking = $bookings->findBooking((int) $lessonId);
+        if ($booking === null) {
+            throw ApiException::notFound();
+        }
+
+        $user = $request->user();
+        if (! $user->isAdmin() && (int) $user->id !== $booking['learner_id'] && (int) $user->id !== $booking['teacher_id']) {
+            throw ApiException::forbidden();
+        }
+
+        return response()->json([
+            'data' => [
+                'booking_id' => $booking['id'],
+                'recording_enabled' => false,
+                'participants' => $sessions->participantsSummary($booking),
+            ],
+        ]);
     }
 
     public function showReport(Request $request, string $lessonId, LessonBookingAccess $bookings, GetOwnPublishedReport $learnerQuery): JsonResponse
@@ -155,7 +275,7 @@ final class LessonController
         return response()->json(['data' => $this->serialize($report)], $report->wasRecentlyCreated ? 201 : 200);
     }
 
-    public function showAttendance(Request $request, string $lessonId, LessonBookingAccess $bookings): JsonResponse
+    public function showAttendance(Request $request, string $lessonId, LessonBookingAccess $bookings, LessonSessionService $sessions): JsonResponse
     {
         if (! ctype_digit($lessonId)) {
             throw ApiException::notFound();
@@ -175,10 +295,10 @@ final class LessonController
             throw ApiException::notFound();
         }
 
-        return response()->json(['data' => $this->serializeAttendance($attendance)]);
+        return response()->json(['data' => $this->serializeAttendance($attendance, $sessions->userCoverageSeconds($booking, $booking['learner_id']))]);
     }
 
-    public function recordAttendance(Request $request, string $lessonId, LessonBookingAccess $bookings): JsonResponse
+    public function recordAttendance(Request $request, string $lessonId, LessonBookingAccess $bookings, LessonSessionService $sessions): JsonResponse
     {
         $user = $request->user();
         if (! $user->isTeacher() && ! $user->isAdmin()) {
@@ -193,7 +313,7 @@ final class LessonController
             'notes' => ['nullable', 'string', 'max:2000'],
         ]);
 
-        $attendance = ResilientTransaction::run(function () use ($bookings, $lessonId, $user, $v): LessonAttendance {
+        [$attendance, $coverageSeconds] = ResilientTransaction::run(function () use ($bookings, $sessions, $lessonId, $user, $v): array {
             $booking = $bookings->findBooking((int) $lessonId, true);
             if ($booking === null) {
                 throw ApiException::notFound();
@@ -202,7 +322,7 @@ final class LessonController
                 throw ApiException::forbidden();
             }
             if ($booking['status'] === 'cancelled') {
-                throw ApiException::conflict('booking_cancelled');
+                throw new ApiException(409, 'BOOKING_CANCELLED', __('classroom.booking_cancelled'));
             }
 
             $existing = LessonAttendance::query()->where('booking_id', $booking['id'])->lockForUpdate()->first();
@@ -230,14 +350,14 @@ final class LessonController
                 'metadata' => ['booking_id' => $booking['id'], 'status' => $v['status']],
             ]);
 
-            return $saved;
+            return [$saved, $sessions->userCoverageSeconds($booking, $booking['learner_id'])];
         });
 
-        return response()->json(['data' => $this->serializeAttendance($attendance)], $attendance->wasRecentlyCreated ? 201 : 200);
+        return response()->json(['data' => $this->serializeAttendance($attendance, $coverageSeconds)], $attendance->wasRecentlyCreated ? 201 : 200);
     }
 
     /** @return array<string, mixed> */
-    private function serializeAttendance(LessonAttendance $a): array
+    private function serializeAttendance(LessonAttendance $a, int $coverageSeconds = 0): array
     {
         return [
             'id' => (int) $a->id,
@@ -248,6 +368,7 @@ final class LessonController
             'notes' => $a->notes,
             'marked_by' => (int) $a->marked_by,
             'marked_at' => $a->marked_at?->toIso8601String(),
+            'coverage_seconds' => $coverageSeconds,
         ];
     }
 

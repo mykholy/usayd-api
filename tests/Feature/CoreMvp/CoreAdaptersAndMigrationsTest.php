@@ -102,6 +102,7 @@ final class CoreAdaptersAndMigrationsTest extends TestCase
     public function test_core_mvp_migrations_rollback_and_rerun_cleanly(): void
     {
         foreach ([
+            'database/migrations/2026_12_28_000030_add_classroom_evaluation_and_session_events.php',
             'database/migrations/2026_12_27_000021_create_payment_transactions_and_webhook_events_tables.php',
             'database/migrations/2026_12_27_000020_create_lesson_attendances_table.php',
             'database/migrations/2026_12_27_000019_allow_rebooking_released_slots.php',
@@ -113,8 +114,8 @@ final class CoreAdaptersAndMigrationsTest extends TestCase
         ] as $path) {
             Artisan::call('migrate:rollback', ['--path' => $path, '--force' => true]);
         }
-        $this->assertFalse(Schema::hasTable('payment_webhook_events') || Schema::hasTable('payment_transactions') || Schema::hasTable('lesson_attendances') || Schema::hasTable('lesson_reports') || Schema::hasTable('bookings') || Schema::hasTable('subscriptions') || Schema::hasTable('availability_slots') || Schema::hasTable('teacher_profiles'));
+        $this->assertFalse(Schema::hasTable('lesson_session_events') || Schema::hasTable('payment_webhook_events') || Schema::hasTable('payment_transactions') || Schema::hasTable('lesson_attendances') || Schema::hasTable('lesson_reports') || Schema::hasTable('bookings') || Schema::hasTable('subscriptions') || Schema::hasTable('availability_slots') || Schema::hasTable('teacher_profiles'));
         Artisan::call('migrate', ['--force' => true]);
-        $this->assertTrue(Schema::hasTable('teacher_profiles') && Schema::hasTable('availability_slots') && Schema::hasTable('subscriptions') && Schema::hasTable('bookings') && Schema::hasTable('lesson_reports') && Schema::hasTable('lesson_attendances') && Schema::hasTable('payment_transactions') && Schema::hasTable('payment_webhook_events'));
+        $this->assertTrue(Schema::hasTable('teacher_profiles') && Schema::hasTable('availability_slots') && Schema::hasTable('subscriptions') && Schema::hasTable('bookings') && Schema::hasTable('lesson_reports') && Schema::hasTable('lesson_attendances') && Schema::hasTable('lesson_session_events') && Schema::hasTable('payment_transactions') && Schema::hasTable('payment_webhook_events'));
     }
 }
