@@ -6,11 +6,12 @@ namespace App\Modules\Payments\Http\Controllers\V1;
 
 use App\Exceptions\ApiException;
 use App\Models\AuditEvent;
-use App\Modules\Catalog\Contracts\PricingPlanQuoteReader;
 use App\Modules\Payments\Domain\SubscriptionState;
+use App\Modules\Payments\Http\Requests\CreateCheckoutRequest;
 use App\Modules\Payments\Infrastructure\Models\PaymentTransaction;
 use App\Modules\Payments\Infrastructure\Models\PaymentWebhookEvent;
 use App\Modules\Payments\Infrastructure\Models\Subscription;
+use App\Modules\Payments\Infrastructure\Services\PaymentCheckoutService;
 use App\Services\Outbox\TransactionalOutboxService;
 use App\Support\Database\ResilientTransaction;
 use Illuminate\Database\QueryException;
@@ -19,51 +20,23 @@ use Illuminate\Http\Request;
 
 final class CheckoutWebhookController
 {
-    public function checkout(Request $request, PricingPlanQuoteReader $plans): JsonResponse
+    public function checkout(CreateCheckoutRequest $request, PaymentCheckoutService $checkouts): JsonResponse
     {
-        if (! config('payments.sandbox_enabled', false)) {
-            throw ApiException::forbidden('payments_sandbox_disabled');
-        }
+        $v = $request->validated();
+        $data = $checkouts->createSandboxCheckout(
+            user: $request->user(),
+            planCode: $v['plan_code'],
+            marketCode: $v['market_code'] ?? null,
+            provider: $v['provider'] ?? 'sandbox',
+            idempotencyKey: $request->header('Idempotency-Key'),
+        );
 
-        $v = $request->validate([
-            'plan_code' => ['required', 'string', 'max:64'],
-            'market_code' => ['nullable', 'string', 'regex:/^[A-Z]{2}$/'],
-            'provider' => ['nullable', 'string', 'in:sandbox'],
-        ]);
+        return response()->json(['data' => $data], 201);
+    }
 
-        $plan = $plans->findActivePlanForCheckout($v['plan_code'], $v['market_code'] ?? null);
-        if ($plan === null) {
-            throw ApiException::notFound();
-        }
-
-        $user = $request->user();
-        $tx = ResilientTransaction::run(function () use ($user, $plan, $v, $request): PaymentTransaction {
-            $tx = PaymentTransaction::query()->create([
-                'user_id' => $user->id,
-                'pricing_plan_id' => $plan['id'],
-                'market_code' => $plan['market_code'],
-                'provider' => $v['provider'] ?? 'sandbox',
-                'status' => 'pending',
-                'amount_minor' => $plan['unit_amount_minor'],
-                'currency_code' => $plan['currency_code'],
-                'idempotency_key' => $request->header('Idempotency-Key'),
-                'metadata' => ['plan_code' => $plan['code'], 'program_id' => $plan['program_id'], 'lessons_per_month' => $plan['lessons_per_month']],
-            ]);
-
-            AuditEvent::query()->create([
-                'actor_id' => $user->id, 'subject_type' => 'payment_transaction', 'subject_id' => (string) $tx->id,
-                'action' => 'payment.sandbox_checkout_created', 'purpose' => 'Sandbox checkout session created',
-                'metadata' => ['provider' => $tx->provider, 'amount_minor' => $tx->amount_minor, 'currency_code' => $tx->currency_code],
-            ]);
-
-            return $tx;
-        });
-
-        return response()->json(['data' => [
-            'transaction_id' => (int) $tx->id, 'provider' => $tx->provider, 'status' => $tx->status,
-            'plan_code' => $plan['code'], 'market_code' => $tx->market_code,
-            'amount_minor' => (int) $tx->amount_minor, 'currency_code' => $tx->currency_code,
-        ]], 201);
+    public function showPayment(Request $request, string $paymentId, PaymentCheckoutService $checkouts): JsonResponse
+    {
+        return response()->json(['data' => $checkouts->showAuthorized($request->user(), $paymentId)]);
     }
 
     public function webhook(Request $request, string $provider, TransactionalOutboxService $outbox): JsonResponse
