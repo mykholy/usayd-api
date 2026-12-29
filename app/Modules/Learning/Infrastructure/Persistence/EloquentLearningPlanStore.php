@@ -14,6 +14,35 @@ use Illuminate\Support\Facades\Gate;
 
 final class EloquentLearningPlanStore implements LearningPlanStore
 {
+    public function paginateForActor(
+        int $actorId,
+        string $actorRole,
+        ?string $status,
+        ?int $userId,
+        ?int $teacherId,
+        int $page,
+        int $perPage,
+    ): array {
+        $query = LearningPlan::query()
+            ->when($actorRole === 'learner', fn ($q) => $q->where('user_id', $actorId))
+            ->when($actorRole === 'teacher', fn ($q) => $q->where('teacher_id', $actorId));
+
+        if ($status !== null) {
+            $query->where('status', $status);
+        }
+        if ($userId !== null && in_array($actorRole, ['admin', 'academic', 'teacher'], true)) {
+            $query->where('user_id', $userId);
+        }
+        if ($teacherId !== null && in_array($actorRole, ['admin', 'academic'], true)) {
+            $query->where('teacher_id', $teacherId);
+        }
+
+        $total = (clone $query)->count();
+        $items = $query->orderByDesc('updated_at')->orderByDesc('id')->forPage($page, $perPage)->get()->values()->all();
+
+        return ['items' => $items, 'total' => $total];
+    }
+
     public function update(LearningPlan $plan, LearningPlanData $data): LearningPlan
     {
         return DB::transaction(function () use ($plan, $data): LearningPlan {

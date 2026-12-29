@@ -14,6 +14,7 @@ use App\Modules\Classroom\Http\Requests\SaveLessonReportRequest;
 use App\Modules\Classroom\Infrastructure\Models\LessonAttendance;
 use App\Modules\Classroom\Infrastructure\Models\LessonReport;
 use App\Modules\Classroom\Services\LearnerProgressService;
+use App\Modules\Classroom\Services\LessonDetailService;
 use App\Modules\Classroom\Services\LessonSessionService;
 use App\Modules\Classroom\Services\LiveKitTokenGenerator;
 use App\Support\Database\ResilientTransaction;
@@ -24,6 +25,28 @@ use Illuminate\Http\Request;
 
 final class LessonController
 {
+    public function show(
+        Request $request,
+        string $lessonId,
+        LessonBookingAccess $bookings,
+        LessonDetailService $details,
+    ): JsonResponse {
+        if (! ctype_digit($lessonId)) {
+            throw ApiException::notFound();
+        }
+        $booking = $bookings->findBooking((int) $lessonId);
+        if ($booking === null) {
+            throw ApiException::notFound();
+        }
+
+        $user = $request->user();
+        if (! $user->isAdmin() && (int) $user->id !== $booking['learner_id'] && (int) $user->id !== $booking['teacher_id']) {
+            throw ApiException::forbidden();
+        }
+
+        return response()->json(['data' => $details->buildDetail($booking, $user->isLearner())]);
+    }
+
     public function join(
         Request $request,
         string $lessonId,
