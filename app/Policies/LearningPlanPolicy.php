@@ -7,6 +7,11 @@ use App\Models\User;
 
 class LearningPlanPolicy
 {
+    public function viewAny(User $user): bool
+    {
+        return $user->isAdmin() || $user->isAcademic() || $user->isTeacher() || $user->isLearner();
+    }
+
     /**
      * Determine whether the user can view the learning plan.
      * Matrix:

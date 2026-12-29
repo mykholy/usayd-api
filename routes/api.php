@@ -79,6 +79,7 @@ Route::prefix('v1')->group(function () {
         Route::get('/teachers/{teacherId}/availability', [TeacherAvailabilityController::class, 'publicSlots'])->name('api.v1.teachers.availability');
         Route::put('/teachers/me/availability', [TeacherAvailabilityController::class, 'replaceOrAdd'])->middleware('idempotent')->name('api.v1.teachers.me.availability');
         Route::delete('/teacher/availability/{slotId}', [TeacherAvailabilityController::class, 'destroy'])->name('api.v1.teacher.availability.destroy');
+        Route::get('/lessons/{lessonId}', [LessonController::class, 'show'])->name('api.v1.lessons.show');
         Route::post('/lessons/{lessonId}/join', [LessonController::class, 'join'])->name('api.v1.lessons.join');
         Route::post('/lessons/{lessonId}/leave', [LessonController::class, 'leave'])->name('api.v1.lessons.leave');
         Route::get('/lessons/{lessonId}/participants', [LessonController::class, 'participants'])->name('api.v1.lessons.participants');
