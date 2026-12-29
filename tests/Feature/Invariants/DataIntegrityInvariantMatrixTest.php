@@ -153,8 +153,12 @@ final class DataIntegrityInvariantMatrixTest extends TestCase
         $this->assertSame(1, $sub->fresh()->credits_remaining);
 
         // Database UNSIGNED constraint blocks negative credit balance even outside the app layer.
-        $this->expectException(QueryException::class);
-        DB::table('subscriptions')->where('id', $sub->id)->update(['credits_remaining' => -1]);
+        try {
+            DB::table('subscriptions')->where('id', $sub->id)->update(['credits_remaining' => -1]);
+            $this->fail('Expected MySQL 1264 out-of-range error for negative credits_remaining');
+        } catch (QueryException $e) {
+            $this->assertSame(1264, (int) ($e->errorInfo[1] ?? 0));
+        }
     }
 
     public function test_terminal_states_cannot_transition_backwards_across_modules(): void
@@ -253,7 +257,11 @@ final class DataIntegrityInvariantMatrixTest extends TestCase
 
         // Join response never enables recording.
         $join = $this->api($learner, 'POST', "/api/v1/lessons/{$booking->id}/join")->assertOk()->json('data');
-        $this->assertFalse((bool) ($join['livekit']['recording_enabled'] ?? false));
+        $this->assertArrayHasKey('recording_enabled', $join);
+        $this->assertFalse($join['recording_enabled']);
+        if (isset($join['livekit'])) {
+            $this->assertFalse($join['livekit']['recording_enabled'] ?? true);
+        }
 
         // Booking serialization stays UTC ISO-8601 even when display timezone is requested.
         $row = $this->api($learner, 'GET', '/api/v1/bookings?timezone=Africa/Cairo')->assertOk()->json('data.0');
