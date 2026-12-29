@@ -1,6 +1,7 @@
 <?php
 
 use App\Exceptions\ApiException;
+use App\Http\Controllers\Api\V1\Admin\AdminManagementController;
 use App\Http\Controllers\Api\V1\Admin\AdminOperationsController;
 use App\Http\Controllers\Api\V1\Admin\FeatureFlagController;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -115,7 +116,10 @@ Route::prefix('v1')->group(function () {
 
     // Administration: Operations Console CRUD
     Route::middleware(['auth:sanctum', 'ability:access-api', 'account.active', 'role:admin'])->prefix('admin')->group(function () {
+        Route::get('/summary', [AdminManagementController::class, 'summary'])->name('api.v1.admin.summary');
+        Route::get('/roles', [AdminManagementController::class, 'roles'])->name('api.v1.admin.roles.index');
         Route::get('/users', [AdminOperationsController::class, 'users'])->name('api.v1.admin.users.index');
+        Route::patch('/users/{userId}', [AdminManagementController::class, 'updateUser'])->middleware('require.reason')->name('api.v1.admin.users.update');
         Route::get('/programs', [AdminOperationsController::class, 'programs'])->name('api.v1.admin.programs.index');
         Route::post('/programs', [AdminOperationsController::class, 'storeProgram'])->middleware('require.reason')->name('api.v1.admin.programs.store');
         Route::put('/programs/{programId}', [AdminOperationsController::class, 'updateProgram'])->middleware('require.reason')->name('api.v1.admin.programs.update');
@@ -127,7 +131,9 @@ Route::prefix('v1')->group(function () {
         Route::put('/teachers/{teacherId}', [AdminOperationsController::class, 'updateTeacher'])->middleware('require.reason')->name('api.v1.admin.teachers.update');
         Route::get('/bookings', [AdminOperationsController::class, 'bookings'])->name('api.v1.admin.bookings.index');
         Route::get('/subscriptions', [AdminOperationsController::class, 'subscriptions'])->name('api.v1.admin.subscriptions.index');
+        Route::patch('/subscriptions/{subscriptionId}', [AdminManagementController::class, 'updateSubscription'])->middleware('require.reason')->name('api.v1.admin.subscriptions.update');
         Route::get('/payments', [AdminOperationsController::class, 'payments'])->name('api.v1.admin.payments.index');
+        Route::post('/payments/{paymentId}/refund-decision', [AdminManagementController::class, 'decideRefund'])->middleware('require.reason')->name('api.v1.admin.payments.refund-decision');
         Route::get('/reports', [AdminOperationsController::class, 'reports'])->name('api.v1.admin.reports.index');
         Route::get('/audit-events', [AdminOperationsController::class, 'auditEvents'])->name('api.v1.admin.audit-events.index');
     });
