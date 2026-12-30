@@ -4,7 +4,9 @@ namespace App\Support\Http;
 
 use App\Exceptions\ApiException;
 use App\Modules\Identity\Domain\Exceptions\InvalidCredentials;
+use App\Modules\Identity\Domain\Exceptions\InvalidPasswordResetToken;
 use App\Modules\Identity\Domain\Exceptions\LoginThrottled;
+use App\Modules\Identity\Domain\Exceptions\PasswordResetTokenExpired;
 use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Http\JsonResponse;
@@ -26,6 +28,20 @@ class ProblemDetailsResponse
             $exception = ApiException::unauthorized(__('identity.invalid_credentials', [], $locale));
         } elseif ($exception instanceof LoginThrottled) {
             $exception = ApiException::rateLimited(__('identity.throttled', ['seconds' => $exception->retryAfter], $locale), $exception->retryAfter);
+        } elseif ($exception instanceof InvalidPasswordResetToken) {
+            $exception = new ApiException(
+                status: 422,
+                errorCode: 'PASSWORD_RESET_TOKEN_INVALID',
+                detail: __('identity.password_reset_invalid', [], $locale),
+                title: __('errors.PASSWORD_RESET_TOKEN_INVALID.title', [], $locale),
+            );
+        } elseif ($exception instanceof PasswordResetTokenExpired) {
+            $exception = new ApiException(
+                status: 410,
+                errorCode: 'PASSWORD_RESET_TOKEN_EXPIRED',
+                detail: __('identity.password_reset_expired', [], $locale),
+                title: __('errors.PASSWORD_RESET_TOKEN_EXPIRED.title', [], $locale),
+            );
         }
 
         $status = self::resolveStatus($exception);
@@ -173,6 +189,7 @@ class ProblemDetailsResponse
             404 => 'RESOURCE_NOT_FOUND',
             405 => 'METHOD_NOT_ALLOWED',
             409 => 'CONFLICT',
+            410 => 'GONE',
             419 => 'CSRF_TOKEN_MISMATCH',
             422 => 'VALIDATION_FAILED',
             429 => 'RATE_LIMITED',

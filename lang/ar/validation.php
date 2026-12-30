@@ -49,6 +49,7 @@ return [
     'before' => 'يجب أن يكون حقل :attribute تاريخا قبل :date.',
     'url' => 'يجب أن يكون حقل :attribute رابطا صالحا.',
     'present' => 'يجب تضمين حقل :attribute في الطلب.',
+    'same' => 'يجب أن يتطابق حقل :attribute مع حقل :other.',
     'attributes' => [
         'email' => 'البريد الإلكتروني',
         'password' => 'كلمة المرور',

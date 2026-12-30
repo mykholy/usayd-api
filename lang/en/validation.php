@@ -49,6 +49,7 @@ return [
     'before' => 'The :attribute field must be a date before :date.',
     'url' => 'The :attribute field must be a valid URL.',
     'present' => 'The :attribute field must be present.',
+    'same' => 'The :attribute field must match :other.',
     'attributes' => [
         'email' => 'email',
         'password' => 'password',
