@@ -49,6 +49,7 @@ return [
     'before' => 'The :attribute field must be a date before :date.',
     'url' => 'The :attribute field must be a valid URL.',
     'present' => 'The :attribute field must be present.',
+    'same' => 'The :attribute field must match :other.',
     'attributes' => [
         'email' => 'email',
         'password' => 'password',
@@ -86,5 +87,9 @@ return [
         'disk' => 'disk',
         'is_enabled' => 'enabled status',
         'rules' => 'rules',
+        'scope' => 'scope',
+        'from' => 'start date',
+        'to' => 'end date',
+        'market_code' => 'market code',
     ],
 ];
