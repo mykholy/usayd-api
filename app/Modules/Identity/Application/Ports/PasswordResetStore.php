@@ -11,7 +11,7 @@ interface PasswordResetStore
      * along with audit and outbox entries (containing zero plaintext token material).
      * Returns null for unknown/inactive accounts without leaking existence.
      *
-     * @return array{user_id: int, expires_at: string}|null
+     * @return array{user_id: int, email: string, locale: string, plain_token: string, expires_at: string}|null
      */
     public function issueToken(string $email, int $ttlMinutes, string $ip): ?array;
 

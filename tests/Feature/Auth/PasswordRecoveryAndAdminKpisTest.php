@@ -7,11 +7,15 @@ namespace Tests\Feature\Auth;
 use App\Models\AuditEvent;
 use App\Models\OutboxMessage;
 use App\Models\User;
+use App\Modules\Identity\Application\Ports\PasswordResetNotifier;
+use App\Modules\Identity\Application\Ports\PasswordResetStore;
+use App\Modules\Identity\Application\Ports\SessionAuthenticator;
 use App\Services\Auth\TokenService;
 use Carbon\CarbonImmutable;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use RuntimeException;
 use Tests\TestCase;
 
 final class PasswordRecoveryAndAdminKpisTest extends TestCase
@@ -147,8 +151,22 @@ final class PasswordRecoveryAndAdminKpisTest extends TestCase
             ['id' => 'rst-other-1', 'user_id' => $other->id, 'payload' => 'b', 'last_activity' => time()],
         ]);
 
-        $plainToken = bin2hex(random_bytes(32));
-        $this->seedResetToken($user, $plainToken);
+        $delivered = null;
+        $this->app->instance(PasswordResetNotifier::class, new class($delivered) implements PasswordResetNotifier
+        {
+            public function __construct(public ?string &$token) {}
+
+            public function sendResetLink(int $userId, string $email, string $locale, #[\SensitiveParameter] string $plainToken, string $expiresAt): void
+            {
+                $this->token = $plainToken;
+            }
+        });
+
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.119'])
+            ->postJson('/api/v1/auth/password/forgot', ['email' => $user->email])
+            ->assertStatus(202);
+        $this->assertIsString($delivered);
+        $plainToken = $delivered;
 
         $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.120'])
             ->postJson('/api/v1/auth/password/reset', [
@@ -256,5 +274,17 @@ final class PasswordRecoveryAndAdminKpisTest extends TestCase
                 'password_confirmation' => 'different',
             ])->assertUnprocessable()
             ->assertJsonStructure(['errors' => ['password', 'password_confirmation']]);
+    }
+
+    public function test_fault_isolation_preserves_non_enumeration_and_committed_reset(): void
+    {
+        $user = User::factory()->create(['email' => 'fault@example.test', 'status' => 'active']);
+        $this->mock(PasswordResetStore::class, fn ($m) => $m->shouldReceive('issueToken')->once()->andThrow(new RuntimeException('outbox down')));
+        $failed = $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.140'])->postJson('/api/v1/auth/password/forgot', ['email' => $user->email], ['Accept-Language' => 'en'])->assertStatus(202);
+        $this->assertSame(__('identity.password_reset_requested', [], 'en'), $failed->json('message'));
+
+        $this->mock(PasswordResetStore::class, fn ($m) => $m->shouldReceive('consumeAndReset')->once()->andReturn((int) $user->id));
+        $this->mock(SessionAuthenticator::class, fn ($m) => $m->shouldReceive('destroyAll')->once()->andThrow(new RuntimeException('session db down')));
+        $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.141'])->postJson('/api/v1/auth/password/reset', ['email' => $user->email, 'token' => str_repeat('b', 64), 'password' => 'SafeReset999!'])->assertOk();
     }
 }

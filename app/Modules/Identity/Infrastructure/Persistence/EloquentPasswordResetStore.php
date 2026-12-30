@@ -51,6 +51,8 @@ final readonly class EloquentPasswordResetStore implements PasswordResetStore
                     'created_at' => $now->toDateTimeString(),
                 ]);
 
+                $locale = in_array($user->locale, ['ar', 'en'], true) ? $user->locale : 'ar';
+
                 // Zero plaintext token material in outbox payload.
                 $this->outbox->record(
                     eventType: 'auth.password_reset.requested',
@@ -58,13 +60,16 @@ final readonly class EloquentPasswordResetStore implements PasswordResetStore
                     aggregateId: (string) $user->id,
                     payload: [
                         'user_id' => (int) $user->id,
-                        'locale' => in_array($user->locale, ['ar', 'en'], true) ? $user->locale : 'ar',
+                        'locale' => $locale,
                         'expires_at' => $expiresAt->toIso8601String(),
                     ],
                 );
 
                 $issued = [
                     'user_id' => (int) $user->id,
+                    'email' => $email,
+                    'locale' => $locale,
+                    'plain_token' => $plainToken,
                     'expires_at' => $expiresAt->toIso8601String(),
                 ];
             } else {

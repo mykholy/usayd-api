@@ -8,6 +8,7 @@ use App\Modules\Identity\Application\Ports\AccountStore;
 use App\Modules\Identity\Application\Ports\AuthenticationAudit;
 use App\Modules\Identity\Application\Ports\IdentityTransaction;
 use App\Modules\Identity\Application\Ports\LoginAttempts;
+use App\Modules\Identity\Application\Ports\PasswordResetNotifier;
 use App\Modules\Identity\Application\Ports\PasswordResetStore;
 use App\Modules\Identity\Application\Ports\RegionalPreferenceStore;
 use App\Modules\Identity\Application\Ports\SessionAuthenticator;
@@ -16,6 +17,7 @@ use App\Modules\Identity\Infrastructure\Audit\EloquentAuthenticationAudit;
 use App\Modules\Identity\Infrastructure\Authentication\LaravelLoginAttempts;
 use App\Modules\Identity\Infrastructure\Authentication\LaravelSessionAuthenticator;
 use App\Modules\Identity\Infrastructure\Authentication\SanctumTokenManager;
+use App\Modules\Identity\Infrastructure\Notifications\NullPasswordResetNotifier;
 use App\Modules\Identity\Infrastructure\Persistence\DatabaseIdentityTransaction;
 use App\Modules\Identity\Infrastructure\Persistence\EloquentAccountStore;
 use App\Modules\Identity\Infrastructure\Persistence\EloquentPasswordResetStore;
@@ -32,6 +34,7 @@ final class IdentityServiceProvider extends ServiceProvider
     {
         $this->app->bind(AccountStore::class, EloquentAccountStore::class);
         $this->app->bind(PasswordResetStore::class, EloquentPasswordResetStore::class);
+        $this->app->bind(PasswordResetNotifier::class, NullPasswordResetNotifier::class);
         $this->app->bind(RegionalPreferenceStore::class, EloquentRegionalPreferenceStore::class);
         $this->app->bind(IdentityTransaction::class, DatabaseIdentityTransaction::class);
         $this->app->bind(AuthenticationAudit::class, EloquentAuthenticationAudit::class);

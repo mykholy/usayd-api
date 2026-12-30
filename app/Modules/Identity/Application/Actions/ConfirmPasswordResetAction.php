@@ -7,6 +7,7 @@ namespace App\Modules\Identity\Application\Actions;
 use App\Modules\Identity\Application\DTOs\PasswordResetConfirmData;
 use App\Modules\Identity\Application\Ports\PasswordResetStore;
 use App\Modules\Identity\Application\Ports\SessionAuthenticator;
+use Throwable;
 
 final readonly class ConfirmPasswordResetAction
 {
@@ -25,6 +26,10 @@ final readonly class ConfirmPasswordResetAction
             $data->ip,
         );
 
-        $this->sessions->destroyAll($userId);
+        try {
+            $this->sessions->destroyAll($userId);
+        } catch (Throwable) {
+            // Password & remember_token already rotated; Sanctum rejects stale stateful sessions.
+        }
     }
 }
