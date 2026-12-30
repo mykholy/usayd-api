@@ -45,4 +45,16 @@ return [
         'title' => 'CSRF Token Mismatch',
         'detail' => 'The CSRF token is missing or expired. Please refresh your session and try again.',
     ],
+    'GONE' => [
+        'title' => 'Resource Gone',
+        'detail' => 'The requested resource is no longer available or has expired.',
+    ],
+    'PASSWORD_RESET_TOKEN_INVALID' => [
+        'title' => 'Invalid Password Reset Token',
+        'detail' => 'The password reset link or token is invalid.',
+    ],
+    'PASSWORD_RESET_TOKEN_EXPIRED' => [
+        'title' => 'Password Reset Token Expired',
+        'detail' => 'The password reset token has expired. Please request a new link.',
+    ],
 ];

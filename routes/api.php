@@ -52,6 +52,12 @@ Route::prefix('v1')->group(function () {
         Route::post('/refresh', [AuthController::class, 'refresh'])
             ->middleware('throttle:auth-refresh')
             ->name('api.v1.auth.refresh');
+        Route::post('/password/forgot', [AuthController::class, 'forgotPassword'])
+            ->middleware('throttle:auth-password-forgot')
+            ->name('api.v1.auth.password.forgot');
+        Route::post('/password/reset', [AuthController::class, 'resetPassword'])
+            ->middleware('throttle:auth-password-reset')
+            ->name('api.v1.auth.password.reset');
 
         Route::middleware(['auth:sanctum', 'ability:access-api', 'account.active'])->group(function () {
             Route::get('/me', [AuthController::class, 'me'])->name('api.v1.auth.me');
