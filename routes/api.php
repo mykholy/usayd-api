@@ -127,6 +127,7 @@ Route::prefix('v1')->group(function () {
     // Administration: Operations Console CRUD
     Route::middleware(['auth:sanctum', 'ability:access-api', 'account.active', 'role:admin'])->prefix('admin')->group(function () {
         Route::get('/summary', [AdminManagementController::class, 'summary'])->name('api.v1.admin.summary');
+        Route::get('/kpis', [AdminManagementController::class, 'kpis'])->name('api.v1.admin.kpis');
         Route::get('/roles', [AdminManagementController::class, 'roles'])->name('api.v1.admin.roles.index');
         Route::get('/users', [AdminOperationsController::class, 'users'])->name('api.v1.admin.users.index');
         Route::patch('/users/{userId}', [AdminManagementController::class, 'updateUser'])->middleware('require.reason')->name('api.v1.admin.users.update');
