@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controllers\Api\V1\Admin;
 
 use App\Http\Controllers\Controller;
+use App\Http\Requests\Api\V1\Admin\AdminKpisRequest;
 use App\Http\Requests\Api\V1\Admin\DecideRefundRequest;
 use App\Http\Requests\Api\V1\Admin\UpdateAdminSubscriptionRequest;
 use App\Http\Requests\Api\V1\Admin\UpdateAdminUserRequest;
@@ -16,6 +17,28 @@ final class AdminManagementController extends Controller
     public function summary(AdminOperationsService $service): JsonResponse
     {
         return response()->json(['data' => $service->summary()]);
+    }
+
+    public function kpis(AdminKpisRequest $request, AdminOperationsService $service): JsonResponse
+    {
+        $summary = $service->summary();
+        $scope = (string) ($request->validated('scope') ?? 'all');
+        $filters = [
+            'scope' => $scope,
+            'from' => $request->validated('from'),
+            'to' => $request->validated('to'),
+            'market_code' => $request->validated('market_code'),
+        ];
+
+        $data = $scope === 'all'
+            ? array_merge($summary, ['filters' => $filters])
+            : [
+                'generated_at' => $summary['generated_at'],
+                $scope => $summary[$scope] ?? [],
+                'filters' => $filters,
+            ];
+
+        return response()->json(['data' => $data]);
     }
 
     public function roles(AdminOperationsService $service): JsonResponse

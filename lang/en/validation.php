@@ -87,5 +87,9 @@ return [
         'disk' => 'disk',
         'is_enabled' => 'enabled status',
         'rules' => 'rules',
+        'scope' => 'scope',
+        'from' => 'start date',
+        'to' => 'end date',
+        'market_code' => 'market code',
     ],
 ];
