@@ -9,6 +9,11 @@ return [
     'refund_approved' => 'Refund request approved and recorded.',
     'refund_rejected' => 'Refund request rejected and recorded.',
     'at_least_one_field_required' => 'Provide at least one field to update.',
+    'teacher_verified' => 'Teacher profile verified successfully.',
+    'teacher_verification_revoked' => 'Teacher verification revoked successfully.',
+    'teacher_user_ineligible' => 'Teacher verification requires an active backing user with the teacher role.',
+    'teacher_already_verified' => 'Teacher profile is already verified.',
+    'teacher_not_verified' => 'Teacher profile is not currently verified.',
     'roles' => [
         'learner' => [
             'label' => 'Learner',

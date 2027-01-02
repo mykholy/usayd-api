@@ -10,7 +10,9 @@ use App\Http\Requests\Api\V1\Admin\DecideRefundRequest;
 use App\Http\Requests\Api\V1\Admin\UpdateAdminSubscriptionRequest;
 use App\Http\Requests\Api\V1\Admin\UpdateAdminUserRequest;
 use App\Services\Admin\AdminOperationsService;
+use App\Services\Admin\AdminTeacherVerificationService;
 use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 
 final class AdminManagementController extends Controller
 {
@@ -74,6 +76,26 @@ final class AdminManagementController extends Controller
         return response()->json([
             'data' => $result['payment'],
             'message' => $result['message'],
+        ]);
+    }
+
+    public function verifyTeacher(Request $request, string $teacherId, AdminTeacherVerificationService $service): JsonResponse
+    {
+        $purpose = (string) $request->attributes->get('audit_purpose', 'Admin teacher verification');
+
+        return response()->json([
+            'data' => $service->verify($request->user(), $teacherId, $purpose),
+            'message' => __('admin.teacher_verified'),
+        ]);
+    }
+
+    public function revokeTeacherVerification(Request $request, string $teacherId, AdminTeacherVerificationService $service): JsonResponse
+    {
+        $purpose = (string) $request->attributes->get('audit_purpose', 'Admin teacher verification revocation');
+
+        return response()->json([
+            'data' => $service->revokeVerification($request->user(), $teacherId, $purpose),
+            'message' => __('admin.teacher_verification_revoked'),
         ]);
     }
 }
