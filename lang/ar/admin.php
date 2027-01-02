@@ -9,6 +9,11 @@ return [
     'refund_approved' => 'تمت الموافقة على طلب الاسترداد وتوثيقه بنجاح.',
     'refund_rejected' => 'تم رفض طلب الاسترداد وتوثيقه بنجاح.',
     'at_least_one_field_required' => 'يرجى تحديد حقل واحد على الأقل للتحديث.',
+    'teacher_verified' => 'تم توثيق ملف المعلم بنجاح.',
+    'teacher_verification_revoked' => 'تم إلغاء توثيق ملف المعلم بنجاح.',
+    'teacher_user_ineligible' => 'يتطلب توثيق المعلم حساب مستخدم نشطًا بدور معلم.',
+    'teacher_already_verified' => 'ملف المعلم موثَّق بالفعل.',
+    'teacher_not_verified' => 'ملف المعلم غير موثَّق حاليًا.',
     'roles' => [
         'learner' => [
             'label' => 'متعلم',
