@@ -178,6 +178,7 @@ final class AdminOperationsController extends Controller
     {
         $v = $request->validate([
             'is_published' => ['nullable', 'boolean'],
+            'verification_status' => ['nullable', 'string', 'in:verified,unverified'],
             'search' => ['nullable', 'string', 'max:120'],
             'q' => ['nullable', 'string', 'max:120'],
             'page' => ['nullable', 'integer', 'min:1'],
@@ -186,12 +187,28 @@ final class AdminOperationsController extends Controller
         $term = $this->searchTerm($v);
         $q = TeacherProfile::query()
             ->when(array_key_exists('is_published', $v) && $v['is_published'] !== null, fn (Builder $b) => $b->where('is_published', (bool) $v['is_published']))
+            ->when(($v['verification_status'] ?? null) === 'verified', fn (Builder $b) => $b->whereNotNull('verified_at'))
+            ->when(($v['verification_status'] ?? null) === 'unverified', fn (Builder $b) => $b->whereNull('verified_at'))
             ->when($term !== null, fn (Builder $b) => $b->where(function (Builder $sub) use ($term): void {
                 $sub->where('display_name_ar', 'like', $term)->orWhere('display_name_en', 'like', $term);
             }))
             ->orderBy('id');
 
-        return $this->paginate($q, $v, fn (TeacherProfile $t): array => $t->toArray());
+        $page = max(1, (int) ($v['page'] ?? 1));
+        $perPage = max(1, min(50, (int) ($v['per_page'] ?? 20)));
+        $total = (clone $q)->count();
+        $items = $q->forPage($page, $perPage)->get();
+        $userStatuses = User::query()
+            ->whereIn('id', $items->pluck('user_id')->filter()->unique()->all())
+            ->pluck('status', 'id');
+
+        return response()->json([
+            'data' => $items->map(fn (TeacherProfile $t): array => $t->toArray() + [
+                'is_verified' => $t->verified_at !== null,
+                'user_status' => $userStatuses[$t->user_id] ?? null,
+            ])->values()->all(),
+            'meta' => ['total' => $total, 'per_page' => $perPage, 'current_page' => $page, 'last_page' => max(1, (int) ceil($total / $perPage))],
+        ]);
     }
 
     public function storeTeacher(Request $request): JsonResponse
@@ -207,8 +224,9 @@ final class AdminOperationsController extends Controller
 
             return $created;
         });
+        $userStatus = User::query()->whereKey($row->user_id)->value('status');
 
-        return response()->json(['data' => $row->toArray()], 201);
+        return response()->json(['data' => $row->toArray() + ['is_verified' => $row->verified_at !== null, 'user_status' => $userStatus]], 201);
     }
 
     public function updateTeacher(Request $request, string $teacherId): JsonResponse
@@ -222,8 +240,10 @@ final class AdminOperationsController extends Controller
             $t->update($v);
             $this->audit($request, 'teacher_profile', (string) $t->id, 'admin.teacher.updated');
         });
+        $fresh = $t->fresh();
+        $userStatus = User::query()->whereKey($fresh->user_id)->value('status');
 
-        return response()->json(['data' => $t->fresh()->toArray()]);
+        return response()->json(['data' => $fresh->toArray() + ['is_verified' => $fresh->verified_at !== null, 'user_status' => $userStatus]]);
     }
 
     public function bookings(Request $request): JsonResponse
