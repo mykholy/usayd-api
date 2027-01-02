@@ -12,6 +12,7 @@ use App\Http\Controllers\Api\V1\StorageController;
 use App\Models\AuditEvent;
 use App\Modules\Booking\Http\Controllers\V1\BookingController;
 use App\Modules\Booking\Http\Controllers\V1\TeacherAvailabilityController;
+use App\Modules\Chat\Http\Controllers\V1\ChatController;
 use App\Modules\Classroom\Http\Controllers\V1\LessonController;
 use App\Modules\Identity\Http\Controllers\V1\RegionalPreferencesController;
 use App\Modules\Identity\Http\Controllers\V1\TimezoneController;
@@ -108,6 +109,14 @@ Route::prefix('v1')->group(function () {
         Route::post('/subscriptions/{subscriptionId}/cancel', [CheckoutWebhookController::class, 'cancel'])->middleware('idempotent')->name('api.v1.subscriptions.cancel');
         Route::post('/subscriptions/{subscriptionId}/refund-request', [CheckoutWebhookController::class, 'refundRequest'])->middleware('idempotent')->name('api.v1.subscriptions.refund-request');
 
+        // Educational Chat REST MVP (fail-closed via config('chat.enabled') = false)
+        Route::get('/conversations', [ChatController::class, 'index'])->name('api.v1.conversations.index');
+        Route::post('/conversations', [ChatController::class, 'store'])->middleware('idempotent')->name('api.v1.conversations.store');
+        Route::get('/conversations/{conversationId}/messages', [ChatController::class, 'messages'])->name('api.v1.conversations.messages.index');
+        Route::post('/conversations/{conversationId}/messages', [ChatController::class, 'sendMessage'])->middleware('idempotent')->name('api.v1.conversations.messages.store');
+        Route::patch('/conversations/{conversationId}/preferences', [ChatController::class, 'updatePreferences'])->name('api.v1.conversations.preferences.update');
+        Route::post('/messages/{messageId}/report', [ChatController::class, 'reportMessage'])->name('api.v1.messages.report');
+
         // Storage Privacy & Signed Links
         Route::post('/storage/signed-url', [StorageController::class, 'generateSignedUrl'])
             ->name('api.v1.storage.signed-url');
@@ -127,6 +136,7 @@ Route::prefix('v1')->group(function () {
     // Administration: Operations Console CRUD
     Route::middleware(['auth:sanctum', 'ability:access-api', 'account.active', 'role:admin'])->prefix('admin')->group(function () {
         Route::get('/summary', [AdminManagementController::class, 'summary'])->name('api.v1.admin.summary');
+        Route::get('/kpis', [AdminManagementController::class, 'kpis'])->name('api.v1.admin.kpis');
         Route::get('/roles', [AdminManagementController::class, 'roles'])->name('api.v1.admin.roles.index');
         Route::get('/users', [AdminOperationsController::class, 'users'])->name('api.v1.admin.users.index');
         Route::patch('/users/{userId}', [AdminManagementController::class, 'updateUser'])->middleware('require.reason')->name('api.v1.admin.users.update');
