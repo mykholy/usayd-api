@@ -8,30 +8,36 @@ use App\Enums\UserRole;
 use App\Models\AuditEvent;
 use App\Models\User;
 use Illuminate\Console\Command;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
+use Symfony\Component\Console\Output\OutputInterface;
 
-final class EnsureStagingAdminCommand extends Command
+/**
+ * Provision or update a staging administrator account without hardcoding secrets.
+ * Strictly refuses to run when APP_ENV is production.
+ */
+class EnsureStagingAdminCommand extends Command
 {
     protected $signature = 'usayd:ensure-staging-admin
-        {--email=admin@usayd-staging.local : Admin account email address}
-        {--name=Usayd Staging Admin : Admin display name}
-        {--password= : Optional explicit password (otherwise CSPRNG generated)}
-        {--locale=ar : Preferred locale (ar or en)}';
+        {--email= : Administrator email address (required)}
+        {--name=Usayd Staging Admin : Administrator display name}
+        {--password= : Explicit password (if omitted, a strong CSPRNG password is generated and printed once)}
+        {--locale=ar : Default locale (ar or en)}';
 
-    protected $description = 'Provision or update a staging administrator account (strictly forbidden in production).';
+    protected $description = 'Create or update a non-production staging administrator account with audit trail';
 
     public function handle(): int
     {
         if (app()->environment('production')) {
-            $this->error('Refusing to run usayd:ensure-staging-admin in production environment.');
+            $this->error('Refused: usayd:ensure-staging-admin cannot run in production.');
 
             return self::FAILURE;
         }
 
         $email = strtolower(trim((string) $this->option('email')));
-        if ($email === '' || filter_var($email, FILTER_VALIDATE_EMAIL) === false) {
-            $this->error('Provide a valid --email address.');
+        if ($email === '' || ! filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            $this->error('A valid --email option is required.');
 
             return self::FAILURE;
         }
@@ -42,41 +48,44 @@ final class EnsureStagingAdminCommand extends Command
         }
 
         $explicitPassword = (string) $this->option('password');
-        $password = $explicitPassword !== '' ? $explicitPassword : Str::password(20, true, true, true, false);
-        if (strlen($password) < 12) {
-            $this->error('Password must be at least 12 characters.');
+        $password = $explicitPassword !== '' ? $explicitPassword : Str::password(20);
+        $name = trim((string) $this->option('name')) ?: 'Usayd Staging Admin';
 
-            return self::FAILURE;
-        }
+        $user = DB::transaction(function () use ($email, $name, $password, $locale): User {
+            $user = User::query()->updateOrCreate(
+                ['email' => $email],
+                [
+                    'name' => $name,
+                    'password' => Hash::make($password),
+                    'role' => UserRole::ADMIN->value,
+                    'status' => 'active',
+                    'locale' => $locale,
+                    'timezone' => 'Africa/Cairo',
+                ],
+            );
 
-        $user = User::query()->updateOrCreate(
-            ['email' => $email],
-            [
-                'name' => trim((string) $this->option('name')) ?: 'Usayd Staging Admin',
-                'password' => Hash::make($password),
-                'role' => UserRole::ADMIN->value,
-                'status' => 'active',
-                'locale' => $locale,
-                'timezone_id' => 'Africa/Cairo',
-                'email_verified_at' => now()->utc(),
-            ],
-        );
+            // email_verified_at is guarded against ordinary mass assignment on User.
+            $user->email_verified_at = now()->utc();
+            $user->save();
 
-        AuditEvent::query()->create([
-            'actor_id' => $user->id,
-            'subject_type' => 'user',
-            'subject_id' => (string) $user->id,
-            'action' => 'system.staging_admin.ensured',
-            'purpose' => 'Non-production staging admin provisioning',
-            'metadata' => ['environment' => app()->environment(), 'locale' => $locale],
-        ]);
+            AuditEvent::query()->create([
+                'actor_id' => $user->id,
+                'subject_type' => 'user',
+                'subject_id' => (string) $user->id,
+                'action' => 'system.staging_admin.ensured',
+                'purpose' => 'Non-production staging admin provisioning',
+                'metadata' => ['environment' => app()->environment(), 'locale' => $locale],
+            ]);
+
+            return $user;
+        });
 
         $this->info('Staging admin account ensured:');
         $this->line("  Email: {$user->email}");
         $roleLabel = $user->role instanceof UserRole ? $user->role->value : (string) $user->role;
         $this->line("  Role:  {$roleLabel}");
         if ($explicitPassword === '') {
-            $this->line("  Password (one-time output): {$password}");
+            $this->output->writeln("  Password (one-time output): {$password}", OutputInterface::OUTPUT_RAW);
         } else {
             $this->line('  Password: [set from --password option]');
         }

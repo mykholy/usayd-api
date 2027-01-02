@@ -27,6 +27,8 @@ final class EnsureStagingAdminCommandTest extends TestCase
         $user = User::query()->where('email', 'owner-qa@example.invalid')->firstOrFail();
         $this->assertSame(UserRole::ADMIN->value, $user->role instanceof UserRole ? $user->role->value : $user->role);
         $this->assertSame('active', $user->status);
+        $this->assertSame('Africa/Cairo', $user->timezone);
+        $this->assertNotNull($user->email_verified_at);
         $this->assertTrue(Hash::check('StrongQaPass!2027', $user->password));
         $this->assertTrue(AuditEvent::query()->where('action', 'system.staging_admin.ensured')->where('subject_id', (string) $user->id)->exists());
     }
