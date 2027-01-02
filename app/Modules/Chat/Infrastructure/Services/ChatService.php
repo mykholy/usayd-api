@@ -9,6 +9,7 @@ use App\Models\AuditEvent;
 use App\Models\User;
 use App\Modules\Booking\Contracts\LessonBookingAccess;
 use App\Modules\Chat\Domain\ChatPolicy;
+use App\Modules\Chat\Domain\ChatSocketEventContract;
 use App\Modules\Chat\Domain\ConversationStatus;
 use App\Modules\Chat\Domain\ReportReason;
 use App\Modules\Chat\Domain\ReportStatus;
@@ -340,13 +341,15 @@ final readonly class ChatService
                 'chat.message_created',
                 'chat_message',
                 (string) $message->id,
-                [
-                    'message_id' => (int) $message->id,
-                    'conversation_id' => (int) $locked->id,
-                    'sender_id' => (int) $actor->id,
-                    'seq' => $nextSeq,
-                    'type' => $type->value,
-                ],
+                ChatSocketEventContract::messageCreatedOutboxPayload(
+                    messageId: (int) $message->id,
+                    conversationId: (int) $locked->id,
+                    senderId: (int) $actor->id,
+                    clientId: $clientId,
+                    seq: $nextSeq,
+                    type: $type,
+                    sentAtIsoUtc: ($message->created_at ?? now()->utc())->toIso8601String(),
+                ),
                 ['idempotency_key' => "chat-msg-{$locked->id}-{$nextSeq}"],
             );
 
