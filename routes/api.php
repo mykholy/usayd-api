@@ -149,6 +149,8 @@ Route::prefix('v1')->group(function () {
         Route::get('/teachers', [AdminOperationsController::class, 'teachers'])->name('api.v1.admin.teachers.index');
         Route::post('/teachers', [AdminOperationsController::class, 'storeTeacher'])->middleware('require.reason')->name('api.v1.admin.teachers.store');
         Route::put('/teachers/{teacherId}', [AdminOperationsController::class, 'updateTeacher'])->middleware('require.reason')->name('api.v1.admin.teachers.update');
+        Route::post('/teachers/{teacherId}/verify', [AdminManagementController::class, 'verifyTeacher'])->middleware('require.reason')->name('api.v1.admin.teachers.verify');
+        Route::post('/teachers/{teacherId}/revoke-verification', [AdminManagementController::class, 'revokeTeacherVerification'])->middleware('require.reason')->name('api.v1.admin.teachers.revoke-verification');
         Route::get('/bookings', [AdminOperationsController::class, 'bookings'])->name('api.v1.admin.bookings.index');
         Route::get('/subscriptions', [AdminOperationsController::class, 'subscriptions'])->name('api.v1.admin.subscriptions.index');
         Route::patch('/subscriptions/{subscriptionId}', [AdminManagementController::class, 'updateSubscription'])->middleware('require.reason')->name('api.v1.admin.subscriptions.update');
